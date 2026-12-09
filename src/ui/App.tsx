@@ -23,6 +23,7 @@ import type { BodyName } from "../worklet/protocol.ts";
 import { BodyPad } from "./components/BodyPad.tsx";
 import { ResizeGrip } from "./components/ResizeGrip.tsx";
 import { presetOf, PRESETS } from "./body.ts";
+import { useLang, useT } from "./i18n.ts";
 
 // three.js only loads when the 3D view is first shown
 const AnatomyView3D = lazy(() => import("./components/AnatomyView3D.tsx").then((m) => ({ default: m.AnatomyView3D })));
@@ -35,7 +36,25 @@ function showId(): string | null {
   return id && /^[\w-]+$/.test(id) ? id : null;
 }
 
+/** A one-button language switch: it shows the language you'd switch to. */
+function LangToggle() {
+  const lang = useLang((s) => s.lang);
+  const setLang = useLang((s) => s.setLang);
+  return (
+    <button
+      type="button"
+      className="lang-toggle"
+      onClick={() => setLang(lang === "zh" ? "en" : "zh")}
+      aria-label={lang === "zh" ? "Switch to English" : "切换到中文"}
+      title={lang === "zh" ? "Switch to English" : "切换到中文"}
+    >
+      {lang === "zh" ? "EN" : "中文"}
+    </button>
+  );
+}
+
 function TopBar() {
+  const t = useT();
   const started = useStore((s) => s.started);
   const volume = useStore((s) => s.volume);
   const setVolume = useStore((s) => s.setVolume);
@@ -55,10 +74,10 @@ function TopBar() {
     <header className="topbar">
       <div className="brand">
         <span className="wordmark">Chimera</span>
-        <span className="tagline">A voice grown from a simulated airway</span>
+        <span className="tagline">{t("A voice grown from a simulated airway", "由一条模拟声道里“长”出来的人声")}</span>
       </div>
       <Segmented<Mode>
-        label="Mode"
+        label={t("Mode", "模式")}
         value={mode}
         onChange={setMode}
         options={
@@ -70,30 +89,31 @@ function TopBar() {
                 { value: "beatbox", label: "Beatbox" },
               ]
             : [
-                { value: "play", label: "Play" },
-                { value: "speak", label: "Speak" },
-                { value: "learn", label: "Learn" },
-                { value: "sing", label: "Sing" },
-                { value: "bestiary", label: "Bestiary" },
-                { value: "beatbox", label: "Beatbox" },
+                { value: "play", label: t("Play", "演奏") },
+                { value: "speak", label: t("Speak", "朗读") },
+                { value: "learn", label: t("Learn", "学习") },
+                { value: "sing", label: t("Sing", "演唱") },
+                { value: "bestiary", label: t("Bestiary", "兽苑") },
+                { value: "beatbox", label: t("Beatbox", "口技") },
               ]
         }
       />
       <div className="topbar-right">
+        <LangToggle />
         <label className="volume">
-          <span>Volume</span>
+          <span>{t("Volume", "音量")}</span>
           <input type="range" min={0} max={1} step={0.01} value={volume} onChange={(e) => setVolume(Number(e.target.value))} style={{ "--pos": `${volume * 100}%` } as React.CSSProperties} />
         </label>
         {stopped ? (
           <span className="load error">{stopped}</span>
         ) : started ? (
-          <span className="load" title={"Share of the audio thread's time budget used by the simulation" + (light ? ". This device couldn't keep up at 48 kHz, so the voice runs at 32 kHz: lighter, a little duller. Reload to try 48 kHz again." : "")}>
-            Engine load {Math.round(load * 100)} %{light && " · 32 kHz"}
+          <span className="load" title={t("Share of the audio thread's time budget used by the simulation", "模拟占用的音频线程时间预算") + (light ? t(". This device couldn't keep up at 48 kHz, so the voice runs at 32 kHz. Reload to try 48 kHz again.", "。这台设备跑不动 48 kHz，声音改用 32 kHz：更轻、稍闷。刷新可再试 48 kHz。") : "")}>
+            {t("Engine load", "引擎负载")} {Math.round(load * 100)} %{light && " · 32 kHz"}
           </span>
         ) : null}
         {!inPlugin && (
-          <a className="plugin-link" href="/plugin/" title="CHIMERA as a CLAP, VST3 and AU plugin for your DAW">
-            Plugin
+          <a className="plugin-link" href="/plugin/" title={t("CHIMERA as a CLAP, VST3 and AU plugin for your DAW", "CHIMERA 的 CLAP/VST3/AU 插件（供 DAW 使用）")}>
+            {t("Plugin", "插件")}
           </a>
         )}
         {!inPlugin && (
@@ -112,6 +132,7 @@ function TopBar() {
 }
 
 function ViewToggles() {
+  const t = useT();
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const bestiary = useStore((s) => s.mode === "bestiary");
@@ -119,29 +140,30 @@ function ViewToggles() {
   return (
     <div className="view-toggles">
       {!bestiary && !learn && <Toggle label="3D" checked={view.threeD} onChange={(v) => setView({ threeD: v })} />}
-      {!bestiary && <Toggle label="Organ names" checked={view.organs} onChange={(v) => setView({ organs: v })} />}
-      <Toggle label="Sound pressure" checked={view.pressure} onChange={(v) => setView({ pressure: v })} />
-      {!bestiary && <Toggle label="Airflow" checked={view.particles} onChange={(v) => setView({ particles: v })} />}
-      <Toggle label={bestiary ? "Labels" : "Measurements"} checked={view.calipers} onChange={(v) => setView({ calipers: v })} />
-      {!bestiary && <Toggle label="Grid" checked={view.grid} onChange={(v) => setView({ grid: v })} />}
+      {!bestiary && <Toggle label={t("Organ names", "器官名称")} checked={view.organs} onChange={(v) => setView({ organs: v })} />}
+      <Toggle label={t("Sound pressure", "声压")} checked={view.pressure} onChange={(v) => setView({ pressure: v })} />
+      {!bestiary && <Toggle label={t("Airflow", "气流")} checked={view.particles} onChange={(v) => setView({ particles: v })} />}
+      <Toggle label={bestiary ? t("Labels", "标注") : t("Measurements", "测量")} checked={view.calipers} onChange={(v) => setView({ calipers: v })} />
+      {!bestiary && <Toggle label={t("Grid", "网格")} checked={view.grid} onChange={(v) => setView({ grid: v })} />}
     </div>
   );
 }
 
 /** The body, in the head's header: three presets and the triangle between them. */
 function BodyControl() {
+  const t = useT();
   const body = useStore((s) => s.body);
   const setBody = useStore((s) => s.setBody);
   return (
     <div className="body-control">
       <Segmented<BodyName>
-        label="Body"
+        label={t("Body", "身型")}
         value={presetOf(body)}
         onChange={(b) => setBody(PRESETS[b])}
         options={[
-          { value: "male", label: "Male" },
-          { value: "female", label: "Female" },
-          { value: "child", label: "Child" },
+          { value: "male", label: t("Male", "男声") },
+          { value: "female", label: t("Female", "女声") },
+          { value: "child", label: t("Child", "童声") },
         ]}
       />
       <BodyPad />
@@ -151,13 +173,14 @@ function BodyControl() {
 
 /** The tall left screen: the face (or the creature) with its overlays. No title: it shows itself. */
 function LeftScreen() {
+  const t = useT();
   const mode = useStore((s) => s.mode);
   const threeD = useStore((s) => s.view.threeD);
   const bestiary = mode === "bestiary";
   // Learn names the organs, which only the 2D cutaway draws: keep the head 2D there
   const Face = threeD && mode !== "learn" ? AnatomyView3D : AnatomyView;
   return (
-    <Screen className="left" focus lead={bestiary ? undefined : <BodyControl />} label={bestiary ? "Live creature airway" : "Live vocal tract"} tools={<ViewToggles />}>
+    <Screen className="left" focus lead={bestiary ? undefined : <BodyControl />} label={bestiary ? t("Live creature airway", "实时动物声道") : t("Live vocal tract", "实时声道剖面")} tools={<ViewToggles />}>
       <Suspense fallback={null}>
         {bestiary ? <CreatureView /> : mode === "speak" ? <Face slots={speechSlots} info={speechInfo} overlay={speechWords} /> : mode === "sing" ? <Face info={singInfo} overlay={singWords} /> : mode === "learn" ? <Face info={() => []} showFormants={false} /> : mode === "beatbox" ? <Face slots={beatSlots} info={beatInfo} showFormants={false} /> : <Face />}
       </Suspense>

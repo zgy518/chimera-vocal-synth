@@ -7,6 +7,7 @@ import { analyze, playClip, recordClip, scoreVowel, stopClip, type Measurement }
 import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { Slider } from "./Controls.tsx";
 import { Chip, Screen } from "./Screen.tsx";
+import { useT } from "../i18n.ts";
 
 const BEST_KEY = "chimera.learn.best";
 function loadBest(): Record<string, number> {
@@ -58,10 +59,12 @@ function PhonemeGrid(props: { list: LearnPhoneme[]; selected: LearnPhoneme; now:
 }
 
 /** "F1 320 · F2 2400 Hz", with the target in brackets when there is one. */
-function formantLine(m: Measurement, target: number[] | null): string {
+function formantLine(m: Measurement, target: number[] | null, t: (en: string, zh: string) => string): string {
   const f1 = Math.round(m.formants[0]);
   const f2 = Math.round(m.formants[1]);
-  return target ? `F1 ${f1} · F2 ${f2} Hz (target ${Math.round(target[0])} · ${Math.round(target[1])})` : `F1 ${f1} · F2 ${f2} Hz`;
+  return target
+    ? `F1 ${f1} · F2 ${f2} Hz (${t("target", "目标")} ${Math.round(target[0])} · ${Math.round(target[1])})`
+    : `F1 ${f1} · F2 ${f2} Hz`;
 }
 
 const scoreClass = (score: number): string => (score >= 80 ? "" : score >= 50 ? "ok" : "low");
@@ -90,12 +93,12 @@ function FormantPlot({ target, actual }: { target: number[]; actual: number[] })
 }
 
 /** The line under the score: the measured formants, or why there's no score yet. */
-function detailText(result: { score: number | null; measure: Measurement }, kind: "vowel" | "consonant", target: number[] | null): string {
-  if (result.score !== null) return formantLine(result.measure, target);
-  if (kind === "consonant") return formantLine(result.measure, null);
+function detailText(result: { score: number | null; measure: Measurement }, kind: "vowel" | "consonant", target: number[] | null, t: (en: string, zh: string) => string): string {
+  if (result.score !== null) return formantLine(result.measure, target, t);
+  if (kind === "consonant") return formantLine(result.measure, null, t);
   return result.measure.voiced
-    ? "Couldn't measure the vowel's formants — hold a steady vowel a little longer."
-    : "No voiced sound detected — say it longer and louder.";
+    ? t("Couldn't measure the vowel's formants — hold a steady vowel a little longer.", "没测到元音的共振峰——把元音拉长、稳住再录一次。")
+    : t("No voiced sound detected — say it longer and louder.", "没检测到浊音——再大声、拉长一点。");
 }
 
 /**
@@ -104,6 +107,7 @@ function detailText(result: { score: number | null; measure: Measurement }, kind
  * matches the sound). The organs are named on the canvas; the Chinese hint stays here in the DOM.
  */
 export function LearnRight() {
+  const t = useT();
   const body = useStore((s) => s.body);
   const [rate, setRate] = useState(0.6);
   const [selected, setSelected] = useState<LearnPhoneme>(VOWELS_LEARN[0]);
@@ -263,19 +267,19 @@ export function LearnRight() {
 
   return (
     <div className="right right-learn">
-      <ActionBar label="Learn" onSpace={press}>
-        <PrimaryButton label="Say it" playing={speaking} onClick={press} />
+      <ActionBar label={t("Learn", "学习")} onSpace={press}>
+        <PrimaryButton label={t("Say it", "念一遍")} stopLabel={t("Stop", "停止")} startingLabel={t("Starting…", "启动中…")} playing={speaking} onClick={press} />
         <div className="act-slider">
           <Slider label="Speed" value={rate} min={0.5} max={1.2} onChange={setRate} format={(v) => `${v.toFixed(2)}×`} />
         </div>
       </ActionBar>
-      <Screen className="s-learn-vowels" title="Vowels" sub="元音">
+      <Screen className="s-learn-vowels" title={t("Vowels", "元音")}>
         <PhonemeGrid list={VOWELS_LEARN} selected={selected} now={selected.kind === "vowel" ? now : null} onPick={say} />
       </Screen>
-      <Screen className="s-learn-cons" title="Consonants" sub="辅音">
+      <Screen className="s-learn-cons" title={t("Consonants", "辅音")}>
         <PhonemeGrid list={CONSONANTS_LEARN} selected={selected} now={selected.kind === "consonant" ? now : null} onPick={say} />
       </Screen>
-      <Screen className="s-learn-word" title="Word" sub="单词">
+      <Screen className="s-learn-word" title={t("Word", "单词")}>
         <div className="learn-word">
           <input
             value={word}
@@ -284,11 +288,11 @@ export function LearnRight() {
               if (e.key === "Enter") void sayWord();
               e.stopPropagation();
             }}
-            placeholder="type a word"
-            aria-label="Word to say"
+            placeholder={t("type a word", "输入一个单词")}
+            aria-label={t("Word to say", "要朗读的单词")}
           />
           <Chip toggle={false} disabled={recState !== "idle"} onClick={() => void sayWord()}>
-            Say
+            {t("Say", "朗读")}
           </Chip>
         </div>
         {wordSegs.length > 0 && (
@@ -301,28 +305,28 @@ export function LearnRight() {
           </div>
         )}
       </Screen>
-      <Screen className="s-learn-hint" title="Selected" sub="所选音">
+      <Screen className="s-learn-hint" title={t("Selected", "所选音")}>
         <div className="learn-hint">
           <div className="learn-head">
             <span className="learn-ipa" lang="en">{selected.ipa}</span>
             <span className="learn-example">{selected.example}</span>
-            {bestScore !== undefined && <span className="learn-best">best {bestScore}</span>}
+            {bestScore !== undefined && <span className="learn-best">{t("best", "最高")} {bestScore}</span>}
           </div>
           <p className="learn-zh" lang="zh-Hans">
             {selected.zh}
           </p>
           <div className="learn-rec">
             <Chip on={recState === "recording"} toggle={false} onClick={() => void record()} disabled={recState !== "idle"}>
-              {recState === "recording" ? "Recording…" : recState === "analyzing" ? "Analysing…" : "Record"}
+              {recState === "recording" ? t("Recording…", "录音中…") : recState === "analyzing" ? t("Analysing…", "分析中…") : t("Record", "录音")}
             </Chip>
             {clip && (
               <Chip toggle={false} disabled={recState !== "idle"} onClick={() => !recordingRef.current && playClip(clip)}>
-                Play mine
+                {t("Play mine", "播放我的")}
               </Chip>
             )}
             {weakest && (
-              <Chip toggle={false} disabled={recState !== "idle"} onClick={() => say(weakest)} title="练习你得分最低的元音">
-                Weakest
+              <Chip toggle={false} disabled={recState !== "idle"} onClick={() => say(weakest)} title={t("Practice your weakest vowel", "练习你得分最低的元音")}>
+                {t("Weakest", "最弱音")}
               </Chip>
             )}
           </div>
@@ -334,25 +338,30 @@ export function LearnRight() {
                   <span className="score-max">/100</span>
                 </span>
               )}
-              <span className="score-detail">{detailText(result, result.kind, result.targetFormants)}</span>
+              <span className="score-detail">{detailText(result, result.kind, result.targetFormants, t)}</span>
               {result.kind === "vowel" && result.score !== null && result.targetFormants && (
                 <div className="learn-plot">
                   <FormantPlot target={result.targetFormants} actual={result.measure.formants} />
                   <span className="plot-legend">
                     <span>
-                      <i className="dot target" /> target
+                      <i className="dot target" /> {t("target", "目标")}
                     </span>
                     <span>
-                      <i className="dot you" /> you
+                      <i className="dot you" /> {t("you", "你")}
                     </span>
                   </span>
                 </div>
               )}
-              {result.kind === "consonant" && <span className="learn-note">元音才做共振峰打分；辅音请对照左侧口型与回放来练。</span>}
+              {result.kind === "consonant" && (
+                <span className="learn-note">
+                  {t("Vowel sounds are scored by formants; for consonants, compare the mouth above and the playback.", "元音才做共振峰打分；辅音请对照左侧口型与回放来练。")}
+                </span>
+              )}
             </div>
           )}
           {recError && (
             <p className="learn-err" role="alert">
+              {t("Recording failed: ", "录音失败：")}
               {recError}
             </p>
           )}

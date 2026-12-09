@@ -151,6 +151,24 @@ textarea {
   gap: 8px 18px;
 }
 
+.lang-toggle {
+  padding: 3px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--label);
+  font-family: var(--font);
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.lang-toggle:hover {
+  color: var(--ink);
+  border-color: var(--blue-mid);
+}
+
 .volume {
   display: flex;
   align-items: center;

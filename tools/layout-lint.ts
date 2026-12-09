@@ -416,7 +416,7 @@ async function main() {
     if (duet) {
       // the duet page: two 3D heads, loaded and then playing
       await page.route("**/shows/lint-duet/*", (route) => route.fulfill({ path: `${duetDir}/${basename(new URL(route.request().url()).pathname)}` }));
-      await page.goto(new URL("?show=lint-duet", url).href, { waitUntil: "networkidle" });
+      await page.goto(new URL("?show=lint-duet&lang=en", url).href, { waitUntil: "networkidle" });
       await page.waitForSelector(".duet-head canvas", { timeout: 15000 });
       await check("duet", 2000);
       await page.locator(".duet-bar button.primary").click();
@@ -428,7 +428,8 @@ async function main() {
       continue;
     }
     // the plugin's page polls every frame, so its network is never idle
-    await page.goto(url, { waitUntil: plugin ? "load" : "networkidle" });
+    // the lint finds controls by their English names; force English rather than the app's default Chinese
+    await page.goto(plugin ? url : new URL("?lang=en", url).href, { waitUntil: plugin ? "load" : "networkidle" });
     await page.waitForSelector(".topbar", { timeout: 15000 });
     for (const m of modes) {
       await mode(m);
