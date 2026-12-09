@@ -2278,6 +2278,75 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text);
 }
 
+.learn-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 8px 14px 0;
+}
+
+.learn-report {
+  gap: 6px;
+}
+
+.report-stats,
+.report-section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.report-weak {
+  color: var(--green);
+}
+
+.report-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.report-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.report-when {
+  color: var(--text-dim);
+}
+
+.report-score {
+  font-size: 14px;
+  color: var(--green);
+}
+
+.report-score.ok {
+  color: #e8b04b;
+}
+
+.report-score.low {
+  color: #e0605a;
+}
+
+.learn-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.learn-empty {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
 .learn-word-score {
   display: flex;
   flex-wrap: wrap;

@@ -9,6 +9,7 @@ import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { Slider } from "./Controls.tsx";
 import { Chip, Screen } from "./Screen.tsx";
 import { useT } from "../i18n.ts";
+import { appendAttempt, loadHistory, reportText, saveHistory, summarise, type Attempt } from "../learnHistory.ts";
 
 const BEST_KEY = "chimera.learn.best";
 function loadBest(): Record<string, number> {
@@ -114,6 +115,77 @@ function detailText(result: { score: number | null; measure: Measurement; conson
     : t("No voiced sound detected — say it longer and louder.", "没检测到浊音——再大声、拉长一点。");
 }
 
+/** The practice report: counts, the weakest sounds, recent attempts and a copyable text. */
+function ReportView({ history, t, onClear }: { history: Attempt[]; t: (en: string, zh: string) => string; onClear: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const s = summarise(history);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(reportText(history, t));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard blocked: the text can still be read and selected */
+    }
+  };
+  if (!s.total) {
+    return (
+      <div className="learn-hint learn-report">
+        <p className="learn-empty">{t("No attempts yet — record a sound or a word and it will appear here.", "还没有记录——录一个音或一个词，就会出现在这里。")}</p>
+        <p className="learn-note">{t("Practice history stays on this device.", "练习记录只保存在本机。")}</p>
+      </div>
+    );
+  }
+  const kindLabel = (a: Attempt) => (a.kind === "word" ? `${t("word", "单词")} ${a.word ?? ""}` : a.kind === "consonant" ? t("consonant", "辅音") : t("vowel", "元音"));
+  return (
+    <div className="learn-hint learn-report">
+      <div className="report-stats">
+        <span>
+          {t("Attempts", "练习次数")} {s.total}
+        </span>
+        <span>
+          {t("Days", "练习天数")} {s.days}
+        </span>
+        <span>
+          {t("Sounds", "练过的音")} {s.sounds.length}
+        </span>
+      </div>
+      <div className="report-section">
+        <span className="learn-drills-label">{t("Weakest", "最弱")}</span>
+        {s.weakest.map((w) => (
+          <span key={`${w.kind}:${w.ipa}`} className="report-weak">
+            /{w.ipa}/ {w.best}
+          </span>
+        ))}
+      </div>
+      <div className="learn-drills-label">{t("Recent", "最近")}</div>
+      <div className="report-list">
+        {s.recent.map((a, i) => {
+          const cls = scoreClass(a.score);
+          return (
+            <div key={`${a.at}-${i}`} className="report-row">
+              <span className="report-when">{new Date(a.at).toLocaleString()}</span>
+              <span className="report-sound">
+                {kindLabel(a)} /{a.ipa}/
+              </span>
+              <span className={`report-score${cls ? ` ${cls}` : ""}`}>{a.score}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="learn-report-actions">
+        <Chip toggle={false} onClick={() => void copy()}>
+          {copied ? t("Copied", "已复制") : t("Copy report", "复制报告")}
+        </Chip>
+        <Chip toggle={false} onClick={onClear}>
+          {t("Clear history", "清空记录")}
+        </Chip>
+      </div>
+      <p className="learn-note">{t("Practice history stays on this device.", "练习记录只保存在本机。")}</p>
+    </div>
+  );
+}
+
 /**
  * Learn mode's right column: pick an English phoneme to see the tongue, lips and jaw take its
  * posture on the head, and hear it slowly (the head above is driven by the engine, so the movement
@@ -138,7 +210,23 @@ export function LearnRight() {
   const [wordClip, setWordClip] = useState<AudioBuffer | null>(null);
   const [wordError, setWordError] = useState<string | null>(null);
   const [best, setBest] = useState<Record<string, number>>(loadBest);
+  const [history, setHistory] = useState<Attempt[]>(loadHistory);
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const [panel, setPanel] = useState<"selected" | "report">("selected");
   const busy = recState !== "idle" || wordRec !== "idle" || comparing;
+
+  const addAttempt = (a: { kind: Attempt["kind"]; ipa: string; score: number; word?: string }) => {
+    const next = appendAttempt(historyRef.current, a);
+    historyRef.current = next;
+    setHistory(next);
+  };
+  const clearHistory = () => {
+    if (!window.confirm(t("Clear all practice history?", "清空全部练习记录？"))) return;
+    historyRef.current = [];
+    setHistory([]);
+    saveHistory([]);
+  };
 
   // show the chosen sound's posture at once; tipFree=false so an explicit tongue-tip target is drawn
   const applyPosture = (p: LearnPhoneme, b: BodyMix, r: number) => {
@@ -223,6 +311,7 @@ export function LearnRight() {
       const measurable = !!tf && measure.formants[0] > 0 && measure.formants[1] > 0;
       const score = tf ? (measurable ? scoreVowel(tf, measure.formants) : null) : diag ? diag.score : null;
       setResult({ score, measure, ipa: target.ipa, kind: target.kind, targetFormants: tf, consonant: diag });
+      if (score !== null) addAttempt({ kind: target.kind, ipa: target.ipa, score });
       if (score !== null && target.kind === "vowel") {
         setBest((prev) => {
           if ((prev[target.ipa] ?? -1) >= score) return prev;
@@ -243,6 +332,7 @@ export function LearnRight() {
     if (recordingRef.current || recState !== "idle" || wordRec !== "idle" || comparing) return;
     if (!wordSegs.length) return;
     const targetBody = useStore.getState().body;
+    const text = word.trim();
     const plan = { t0: wordSegs[0].t0, t1: wordSegs[wordSegs.length - 1].t1 };
     const candidates = wordSegs
       .map((s, i) => ({ s, i, p: vowelForIpa(s.ipa) }))
@@ -270,6 +360,7 @@ export function LearnRight() {
       setWordRec("analyzing");
       const result = scoreWordVowel(buffer, chosen.s, plan, target);
       setWordCheck({ result, target, index: chosen.i });
+      if (result.score !== null) addAttempt({ kind: "word", ipa: result.ipa, score: result.score, word: text });
     } catch (e) {
       setWordError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -442,8 +533,17 @@ export function LearnRight() {
           </>
         )}
       </Screen>
-      <Screen className="s-learn-hint" title={t("Selected", "所选音")}>
-        <div className="learn-hint">
+      <Screen className="s-learn-hint" title={t("Practice", "练习")}>
+        <div className="learn-tabs">
+          <Chip on={panel === "selected"} toggle={false} onClick={() => setPanel("selected")}>
+            {t("Selected", "所选音")}
+          </Chip>
+          <Chip on={panel === "report"} toggle={false} onClick={() => setPanel("report")}>
+            {t("Report", "报告")}
+          </Chip>
+        </div>
+        {panel === "selected" ? (
+          <div className="learn-hint">
           <div className="learn-head">
             <span className="learn-ipa" lang="en">{selected.ipa}</span>
             <span className="learn-example">{selected.example}</span>
@@ -528,7 +628,10 @@ export function LearnRight() {
               {recError}
             </p>
           )}
-        </div>
+          </div>
+        ) : (
+          <ReportView history={history} t={t} onClear={clearHistory} />
+        )}
       </Screen>
     </div>
   );
