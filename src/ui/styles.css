@@ -2142,12 +2142,13 @@ input[type="range"]::-moz-range-thumb {
 /* ---------- Learn: pick a phoneme, see its posture on the head, hear it slowly */
 .right-learn {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-  grid-template-rows: auto minmax(min-content, 1fr) auto;
-  grid-template-areas: "act act" "vowels cons" "hint hint";
+  grid-template-rows: auto auto minmax(min-content, 1fr) auto;
+  grid-template-areas: "act act" "word word" "vowels cons" "hint hint";
 }
 
 .s-learn-vowels { grid-area: vowels; }
 .s-learn-cons { grid-area: cons; }
+.s-learn-word { grid-area: word; }
 .s-learn-hint { grid-area: hint; }
 
 .phoneme-grid {
@@ -2225,6 +2226,66 @@ input[type="range"]::-moz-range-thumb {
   gap: 8px;
 }
 
+.learn-word {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 0;
+}
+
+.learn-word input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.learn-word input::placeholder {
+  color: var(--text-dim);
+}
+
+.word-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px 10px;
+}
+
+.word-seg {
+  padding: 5px 9px;
+  min-width: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.1;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+
+.word-seg:hover {
+  color: var(--white);
+  border-color: var(--blue-mid);
+}
+
+.word-seg.now {
+  color: var(--green);
+  border-color: var(--green);
+  outline: 1px solid var(--green);
+  outline-offset: 1px;
+  box-shadow: 0 0 6px rgba(91, 227, 129, 0.5);
+  text-shadow: 0 0 3px rgba(91, 227, 129, 0.7);
+}
+
 .learn-score {
   display: flex;
   flex-wrap: wrap;
@@ -2276,7 +2337,7 @@ input[type="range"]::-moz-range-thumb {
 @media (max-width: 1100px) {
   .right-learn {
     grid-template-rows: none;
-    grid-template-areas: "act act" "vowels cons" "hint hint";
+    grid-template-areas: "act act" "word word" "vowels cons" "hint hint";
   }
   .right-learn .screen-body {
     min-height: 190px;
@@ -2286,7 +2347,7 @@ input[type="range"]::-moz-range-thumb {
 @media (max-width: 640px) {
   .right-learn {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "act" "vowels" "cons" "hint";
+    grid-template-areas: "act" "word" "vowels" "cons" "hint";
   }
 }
 

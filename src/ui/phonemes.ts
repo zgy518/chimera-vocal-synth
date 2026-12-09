@@ -98,9 +98,8 @@ export const CONSONANTS_LEARN: LearnPhoneme[] = [
   c("j", "yes", "舌面接近硬腭，快速滑向后面的元音，声带振动。"),
 ];
 
-/** The calibrated vowel posture, blended across the body's weights (as the engine plans it). */
-export function vowelPosture(p: LearnPhoneme, body: BodyMix): Partial<HumanArtic> | null {
-  const key = p.target ?? p.ipa;
+/** The calibrated posture for a bare vowel IPA, blended across the body's weights. */
+export function vowelPostureFor(ipa: string, body: BodyMix): Partial<HumanArtic> | null {
   const parts = bodyWeights(body).filter(([, w]) => w > 0);
   const out: Partial<HumanArtic> = {};
   let any = false;
@@ -108,7 +107,7 @@ export function vowelPosture(p: LearnPhoneme, body: BodyMix): Partial<HumanArtic
     let acc = 0;
     let ws = 0;
     for (const [name, w] of parts) {
-      const val = VOWEL_TARGETS[name]?.[key]?.artic[k];
+      const val = VOWEL_TARGETS[name]?.[ipa]?.artic[k];
       if (val !== undefined) {
         acc += w * val;
         ws += w;
@@ -120,6 +119,18 @@ export function vowelPosture(p: LearnPhoneme, body: BodyMix): Partial<HumanArtic
     }
   }
   return any ? out : null;
+}
+
+/** The calibrated vowel posture (diphthongs use their held part). */
+export function vowelPosture(p: LearnPhoneme, body: BodyMix): Partial<HumanArtic> | null {
+  return vowelPostureFor(p.target ?? p.ipa, body);
+}
+
+/** The posture for any IPA from a word's plan: a vowel when the table has it, else a consonant. */
+export function postureForIpa(ipa: string, body: BodyMix, rate = 0.6): { kind: "vowel" | "consonant"; partial: Partial<HumanArtic> | null } {
+  const vowel = vowelPostureFor(ipa, body);
+  if (vowel) return { kind: "vowel", partial: vowel };
+  return { kind: "consonant", partial: consonantPosture(ipa, body, rate) };
 }
 
 /**

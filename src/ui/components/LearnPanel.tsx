@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store.ts";
-import { speakPhrases, stopSpeaking, speakingNow, soundingIpa } from "../speech.ts";
-import { tokenizeIpa, type BodyMix } from "../../wasm/engine.ts";
-import { CONSONANTS_LEARN, VOWELS_LEARN, consonantPosture, fullPosture, vowelFormants, vowelPosture, type LearnPhoneme } from "../phonemes.ts";
+import { speakPhrases, speakText, stopSpeaking, speakingNow, soundingIpa } from "../speech.ts";
+import { tokenizeIpa, type BodyMix, type PlannedSegment } from "../../wasm/engine.ts";
+import { CONSONANTS_LEARN, VOWELS_LEARN, consonantPosture, fullPosture, postureForIpa, vowelFormants, vowelPosture, type LearnPhoneme } from "../phonemes.ts";
 import { analyze, playClip, recordClip, scoreVowel, type Measurement } from "../../audio/pronunciation.ts";
 import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { Slider } from "./Controls.tsx";
@@ -74,6 +74,8 @@ export function LearnRight() {
   const [clip, setClip] = useState<AudioBuffer | null>(null);
   const [result, setResult] = useState<{ score: number | null; measure: Measurement } | null>(null);
   const [recError, setRecError] = useState<string | null>(null);
+  const [word, setWord] = useState("think");
+  const [wordSegs, setWordSegs] = useState<PlannedSegment[]>([]);
 
   // show the chosen sound's posture at once; tipFree=false so an explicit tongue-tip target is drawn
   const applyPosture = (p: LearnPhoneme, b: BodyMix, r: number) => {
@@ -141,6 +143,31 @@ export function LearnRight() {
   };
   const targetFormants = selected.kind === "vowel" ? vowelFormants(selected, body) : null;
 
+  // say a whole word, then show its phonemes (the strip highlights the one sounding now)
+  const sayWord = async () => {
+    const text = word.trim();
+    if (!text) return;
+    stopSpeaking();
+    const st = useStore.getState();
+    await st.start();
+    const s = useStore.getState();
+    if (!s.started) return;
+    const sp = await speakText(text, { ipa: false, lang: "en", body: s.body, rate: rateRef.current, f0: s.source.f0 });
+    if (sp) setWordSegs(sp.plan.segments);
+  };
+  // click a phoneme in the strip: take its posture and say it
+  const sayIpa = (ipa: string) => {
+    const st = useStore.getState();
+    const { kind, partial } = postureForIpa(ipa, st.body, rateRef.current);
+    if (partial) st.setArtic(fullPosture(partial), false);
+    void st.start().then(() => {
+      const s = useStore.getState();
+      if (!s.started) return;
+      const carrier = kind === "vowel" ? `ˈ${ipa}` : `ˈɑ${ipa}ɑ`;
+      speakPhrases([{ segments: tokenizeIpa(carrier), intonation: "flat" }], { body: s.body, rate: rateRef.current, f0: s.source.f0 });
+    });
+  };
+
   return (
     <div className="right right-learn">
       <ActionBar label="Learn" onSpace={press}>
@@ -154,6 +181,32 @@ export function LearnRight() {
       </Screen>
       <Screen className="s-learn-cons" title="Consonants" sub="辅音">
         <PhonemeGrid list={CONSONANTS_LEARN} selected={selected} now={selected.kind === "consonant" ? now : null} onPick={say} />
+      </Screen>
+      <Screen className="s-learn-word" title="Word" sub="单词">
+        <div className="learn-word">
+          <input
+            value={word}
+            onChange={(e) => setWord(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void sayWord();
+              e.stopPropagation();
+            }}
+            placeholder="type a word"
+            aria-label="Word to say"
+          />
+          <Chip toggle={false} onClick={() => void sayWord()}>
+            Say
+          </Chip>
+        </div>
+        {wordSegs.length > 0 && (
+          <div className="word-strip">
+            {wordSegs.map((seg, i) => (
+              <button key={i} className={`word-seg${seg.ipa === now ? " now" : ""}`} onClick={() => sayIpa(seg.ipa)} title="See this sound">
+                {seg.ipa}
+              </button>
+            ))}
+          </div>
+        )}
       </Screen>
       <Screen className="s-learn-hint" title="Selected" sub="所选音">
         <div className="learn-hint">
