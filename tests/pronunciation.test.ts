@@ -5,7 +5,7 @@
  * estimate land between formants (or report F2 as F1).
  */
 import { describe, expect, test } from "bun:test";
-import { analyze, scoreVowel } from "../src/audio/pronunciation.ts";
+import { analyze, analyzeConsonant, diagnoseConsonant, scoreVowel } from "../src/audio/pronunciation.ts";
 
 const SR = 16000;
 
@@ -72,6 +72,7 @@ describe("formant estimation", () => {
   });
 
   test("a loud transient does not derail the estimate (median over frames)", () => {
+
     const F: [number, number, number] = [700, 1300, 2500];
     const samples = synthVowel(120, [
       [F[0], 80],
@@ -86,5 +87,91 @@ describe("formant estimation", () => {
     const m = analyze(buffer);
     expect(Math.abs(m.formants[0] - F[0])).toBeLessThan(120);
     expect(Math.abs(m.formants[1] - F[1])).toBeLessThan(180);
+  });
+});
+
+// ---- consonants: the features are calibrated on four synthetic signals a learner's take resembles
+const CN = Math.floor(SR * 2);
+
+function consonantBuffer(samples: Float32Array): AudioBuffer {
+  return { sampleRate: SR, length: samples.length, numberOfChannels: 1, getChannelData: () => samples } as unknown as AudioBuffer;
+}
+
+function whiteNoise(seed: number): Float32Array {
+  const x = new Float32Array(CN);
+  let s = seed;
+  const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
+  for (let i = 0; i < CN; i++) x[i] = 0.5 * rnd();
+  return x;
+}
+
+function lowpass(x: Float32Array, fc: number): Float32Array {
+  const a = Math.exp((-2 * Math.PI * fc) / SR);
+  const y = new Float32Array(x.length);
+  let p = 0;
+  for (let i = 0; i < x.length; i++) {
+    p = a * p + (1 - a) * x[i];
+    y[i] = p;
+  }
+  return y;
+}
+
+function buzz(f0: number): Float32Array {
+  const x = new Float32Array(CN);
+  const period = Math.round(SR / f0);
+  for (let i = 200; i < CN; i += period) x[i] = 1;
+  return x;
+}
+
+function mix(a: Float32Array, b: Float32Array, gain: number): Float32Array {
+  const y = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) y[i] = a[i] + gain * b[i];
+  return y;
+}
+
+function normalize(x: Float32Array): Float32Array {
+  let m = 0;
+  for (const v of x) m = Math.max(m, Math.abs(v));
+  if (m > 0) for (let i = 0; i < x.length; i++) x[i] /= m;
+  return x;
+}
+
+describe("consonant diagnosis", () => {
+  const featuresOf = (x: Float32Array) => analyzeConsonant(consonantBuffer(normalize(x)))!;
+
+  test("white noise reads as a strong voiceless hiss (s)", () => {
+    const f = featuresOf(whiteNoise(7));
+    expect(f.centroidHz).toBeGreaterThan(3500);
+    expect(f.flatness).toBeGreaterThan(0.2);
+    expect(f.voicedFraction).toBeLessThan(0.2);
+    const d = diagnoseConsonant("s", f)!;
+    expect(d.score).toBeGreaterThanOrEqual(90);
+    expect(d.checks.every((c) => c.ok)).toBe(true);
+  });
+
+  test("a low hiss reads as f, not s", () => {
+    const f = featuresOf(lowpass(whiteNoise(8), 800));
+    expect(f.centroidHz).toBeLessThan(3300);
+    expect(diagnoseConsonant("f", f)!.score).toBeGreaterThanOrEqual(90);
+    expect(diagnoseConsonant("s", f)!.checks.some((c) => !c.ok)).toBe(true);
+  });
+
+  test("a buzz without friction reads as an approximant (w)", () => {
+    const f = featuresOf(buzz(120));
+    expect(f.voicedFraction).toBeGreaterThan(0.8);
+    expect(f.flatness).toBeLessThan(0.12);
+    expect(diagnoseConsonant("w", f)!.score).toBe(100);
+    expect(diagnoseConsonant("s", f)!.score).toBeLessThan(50);
+  });
+
+  test("a buzz with noise reads as a voiced fricative (z)", () => {
+    const f = featuresOf(mix(buzz(120), whiteNoise(9), 0.15));
+    expect(f.voicedFraction).toBeGreaterThan(0.5);
+    expect(f.flatness).toBeGreaterThan(0.12);
+    expect(diagnoseConsonant("z", f)!.score).toBeGreaterThanOrEqual(90);
+  });
+
+  test("stops have no first-pass profile", () => {
+    expect(diagnoseConsonant("p", featuresOf(whiteNoise(10)))).toBeNull();
   });
 });

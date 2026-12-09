@@ -2415,6 +2415,31 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text-dim);
 }
 
+.learn-cons-diag {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.cons-check {
+  font-size: 12px;
+  color: var(--green);
+}
+
+.cons-check.bad {
+  color: #e0605a;
+}
+
+.learn-tip {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
 .learn-err {
   margin: 0;
   font-size: 12px;

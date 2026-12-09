@@ -2,9 +2,13 @@
  * Recording the learner's voice and measuring it, for Learn mode (browser only, via getUserMedia).
  * A short clip is captured from the microphone; its loudest voiced frame gives a pitch
  * (autocorrelation) and formants (LPC envelope peaks). A vowel is graded against the calibrated
- * target formants in the same log-F1/log-F2 metric the vowel map uses. Nothing here runs in the
- * audio thread or the plugin.
+ * target formants in the same log-F1/log-F2 metric the vowel map uses. A consonant's loud frames
+ * give voicing and friction (spectral centroid, flatness above 2 kHz, F3), checked against a wide
+ * per-sound profile: advice to try, not an exam grade. Nothing here runs in the audio thread or the
+ * plugin.
  */
+
+import { fft } from "./sampleAnalyser.ts";
 
 export interface Measurement {
   /** a periodic frame with a plausible pitch was found */
@@ -114,6 +118,320 @@ export function analyze(buffer: AudioBuffer): Measurement {
   return { voiced: f0 > 0, f0, formants: [median(fs[0]), median(fs[1]), median(fs[2])], rms: Math.sqrt(maxE / win) };
 }
 
+/** What a sustained consonant's loudest frames measure: noise vs voicing, and where the noise sits. */
+export interface ConsonantFeatures {
+  /** spectral centroid of the friction, Hz */
+  centroidHz: number;
+  /** spectral flatness above 2 kHz (1 = noise, near 0 = harmonics) */
+  flatness: number;
+  /** share of the loud frames with a pitch (0..1) */
+  voicedFraction: number;
+  /** median F3 of the voiced frames, Hz (0 when none) */
+  f3: number;
+  rms: number;
+  /** how long the loud part lasted, ms */
+  activeMs: number;
+}
+
+export interface Localized {
+  en: string;
+  zh: string;
+}
+
+export interface ConsonantCheck {
+  label: Localized;
+  ok: boolean;
+}
+
+/** A heuristic read of a consonant recording: checks and what to change, not an exam score. */
+export interface ConsonantDiagnosis {
+  score: number;
+  checks: ConsonantCheck[];
+  tips: Localized[];
+  features: ConsonantFeatures;
+}
+
+/** Measure a consonant clip: spectral centroid, noise flatness, voicing and F3 of its loud frames. */
+export function analyzeConsonant(buffer: AudioBuffer): ConsonantFeatures | null {
+  const sr = buffer.sampleRate;
+  const mono = monoOf(buffer);
+  const n = mono.length;
+  const win = Math.min(n, Math.round(0.045 * sr));
+  if (win < 64) return null;
+  const hop = Math.max(1, Math.round(win / 2));
+  const frames: { start: number; energy: number }[] = [];
+  let maxE = 0;
+  for (let start = 0; start + win <= n; start += hop) {
+    let e = 0;
+    for (let i = 0; i < win; i++) e += mono[start + i] * mono[start + i];
+    frames.push({ start, energy: e });
+    if (e > maxE) maxE = e;
+  }
+  if (maxE <= 1e-9) return null;
+  const active = frames
+    .filter((f) => f.energy >= 0.01 * maxE)
+    .sort((a, b) => b.energy - a.energy)
+    .slice(0, 20);
+  if (!active.length) return null;
+  const nfft = 1 << Math.ceil(Math.log2(win * 2));
+  const re = new Float64Array(nfft);
+  const im = new Float64Array(nfft);
+  const window = new Float64Array(win);
+  for (let i = 0; i < win; i++) window[i] = 0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (win - 1));
+  const binHz = sr / nfft;
+  const loK = Math.max(1, Math.round(80 / binHz));
+  const hiK = Math.min(nfft / 2 - 1, Math.floor(Math.min(10000, sr / 2 - binHz) / binHz));
+  const hfK = Math.max(loK, Math.round(2000 / binHz));
+  const centroids: number[] = [];
+  const flats: number[] = [];
+  const f3s: number[] = [];
+  let voicedCount = 0;
+  let rmsSum = 0;
+  for (const fr of active) {
+    const frame = mono.subarray(fr.start, fr.start + win);
+    rmsSum += Math.sqrt(fr.energy / win);
+    if (periodicity(frame, sr).c >= 0.28) voicedCount++;
+    const f3 = lpcFormants(frame, sr)[2];
+    if (f3 > 0) f3s.push(f3);
+    re.fill(0);
+    im.fill(0);
+    for (let i = 0; i < win; i++) re[i] = frame[i] * window[i];
+    fft(re, im);
+    let weighted = 0;
+    let magnitude = 0;
+    let logSum = 0;
+    let powerSum = 0;
+    let flatCount = 0;
+    for (let k = loK; k <= hiK; k++) {
+      const mag = Math.hypot(re[k], im[k]);
+      const power = mag * mag;
+      weighted += k * binHz * mag;
+      magnitude += mag;
+      if (k >= hfK) {
+        logSum += Math.log(power + 1e-20);
+        powerSum += power;
+        flatCount++;
+      }
+    }
+    if (magnitude > 1e-12) centroids.push(weighted / magnitude);
+    if (flatCount > 1 && powerSum > 0) flats.push(Math.exp(logSum / flatCount) / (powerSum / flatCount));
+  }
+  return {
+    centroidHz: median(centroids),
+    flatness: median(flats),
+    voicedFraction: active.length ? voicedCount / active.length : 0,
+    f3: median(f3s),
+    rms: rmsSum / active.length,
+    activeMs: Math.round((active.length * hop * 1000) / sr),
+  };
+}
+
+const L = (en: string, zh: string): Localized => ({ en, zh });
+
+interface Profile {
+  voiced: boolean;
+  friction: boolean;
+  centroid?: [number, number];
+  f3?: [number, number];
+  tips: {
+    voiced?: Localized;
+    unvoiced?: Localized;
+    high?: Localized;
+    low?: Localized;
+    friction?: Localized;
+    noFriction?: Localized;
+    f3High?: Localized;
+    f3Low?: Localized;
+    weak?: Localized;
+  };
+}
+
+/**
+ * The sounds with a first-pass diagnosis. Ranges are wide (a body preset moves the spectrum) and
+ * the result is advice, not a grade; stops and affricates are left out (a burst needs its own rule).
+ */
+const PROFILES: Record<string, Profile> = {
+  s: {
+    voiced: false,
+    friction: true,
+    centroid: [3500, 10000],
+    tips: {
+      voiced: L("Keep the vocal folds off: /s/ is only a hiss.", "声带别振动：/s/ 只出气，不发声。"),
+      weak: L("The hiss is weak: raise the tip near the alveolar ridge and squeeze the air out.", "摩擦太弱：舌尖靠近上齿龈，把气从窄缝挤出来。"),
+      low: L("The hiss is dull: raise the tip closer to the alveolar ridge.", "摩擦太闷：舌尖抬高、靠近上齿龈，嘶声会更尖。"),
+    },
+  },
+  z: {
+    voiced: true,
+    friction: true,
+    centroid: [3200, 10000],
+    tips: {
+      unvoiced: L("Let the vocal folds buzz: /z/ is /s/ with voice.", "声带要振动：/z/ 和 /s/ 只差这一点。"),
+      weak: L("Add friction on top of the voice: raise the tip near the ridge.", "摩擦太弱：舌尖靠近齿龈，同时让声带振动。"),
+      low: L("The friction is too far back or too dull: move the tip to the alveolar ridge.", "位置太靠后/太闷：舌尖靠近上齿龈。"),
+    },
+  },
+  "ʃ": {
+    voiced: false,
+    friction: true,
+    centroid: [1500, 3800],
+    tips: {
+      voiced: L("Keep the vocal folds off: /ʃ/ is voiceless.", "声带别振动：/ʃ/ 是清音。"),
+      high: L("Too close to /s/: pull the tongue back, round the lips a little.", "太像 /s/：舌尖后缩、舌面靠近硬腭，嘴唇略圆。"),
+      low: L("Too dull: raise the tongue body nearer the hard palate.", "摩擦太闷：舌面再抬高一点。"),
+      weak: L("The friction is weak: round the lips and let the air rub across the tongue.", "摩擦太弱：嘴唇略圆，让气流从舌面摩擦出来。"),
+    },
+  },
+  "ʒ": {
+    voiced: true,
+    friction: true,
+    centroid: [1400, 3800],
+    tips: {
+      unvoiced: L("Let the vocal folds buzz: /ʒ/ is voiced.", "声带要振动：/ʒ/ 是浊音。"),
+      high: L("Too close to /z/: pull the tongue back and round the lips a little.", "太像 /z/：舌尖后缩、嘴唇略圆。"),
+      low: L("Too dull: raise the tongue body nearer the hard palate.", "摩擦太闷：舌面再抬高。"),
+      weak: L("The friction is weak: round the lips and let the air rub.", "摩擦太弱：嘴唇略圆，让气流摩擦。"),
+    },
+  },
+  "θ": {
+    voiced: false,
+    friction: true,
+    centroid: [1800, 4600],
+    tips: {
+      voiced: L("Keep the vocal folds off: /θ/ is voiceless.", "声带别振动：/θ/ 是清音。"),
+      high: L("Too close to /s/: put the tip between the teeth and let the air spread, more lightly.", "太像 /s/：舌尖伸到上下齿之间，气流更散、更轻。"),
+      low: L("The air is too weak or blocked: rest the tip between the teeth, don't seal it.", "气流太弱/太堵：舌尖轻放在齿间，别堵住。"),
+      weak: L("Too little friction: rest the tip between the teeth and let the air slip through.", "摩擦太弱：舌尖轻放在上下齿之间，让气从缝里出来。"),
+    },
+  },
+  "ð": {
+    voiced: true,
+    friction: true,
+    centroid: [1500, 4600],
+    tips: {
+      unvoiced: L("Let the vocal folds buzz: /ð/ is voiced.", "声带要振动：/ð/ 是浊音。"),
+      high: L("Too close to /z/: put the tip between the teeth.", "太像 /z/：舌尖伸到齿间。"),
+      low: L("The air is too weak: rest the tip between the teeth.", "气流太弱：舌尖轻放在齿间。"),
+      weak: L("Too little friction: rest the tip between the teeth and let the air rub.", "摩擦太弱：舌尖轻放在齿间，让气摩擦。"),
+    },
+  },
+  f: {
+    voiced: false,
+    friction: true,
+    centroid: [400, 3300],
+    tips: {
+      voiced: L("Keep the vocal folds off: /f/ is voiceless.", "声带别振动：/f/ 是清音。"),
+      high: L("Touch the lower lip to the upper teeth: don't blow straight between the lips.", "下唇要贴住上齿：别让气流直接从双唇间出来。"),
+      low: L("The friction is dull: touch the lower lip lightly to the upper teeth.", "摩擦太闷：下唇轻贴上齿，气从缝里出来。"),
+      weak: L("Too little friction: touch the lower lip to the upper teeth.", "摩擦太弱：下唇轻触上齿。"),
+    },
+  },
+  v: {
+    voiced: true,
+    friction: true,
+    centroid: [400, 3600],
+    tips: {
+      unvoiced: L("Let the vocal folds buzz: /v/ is voiced.", "声带要振动：/v/ 是浊音。"),
+      high: L("Touch the upper teeth to the lower lip: this isn't a /w/.", "上齿轻触下唇：这不是 /w/ 的双唇音。"),
+      low: L("The friction is dull: touch the upper teeth to the lower lip.", "摩擦太闷：上齿轻触下唇。"),
+      weak: L("Too little friction: touch the upper teeth to the lower lip and keep the voice on.", "摩擦太弱：上齿轻触下唇，声带和摩擦一起出来。"),
+    },
+  },
+  h: {
+    voiced: false,
+    friction: true,
+    tips: {
+      voiced: L("Keep the vocal folds off: /h/ is only breath.", "声带别振动：/h/ 只是呼气。"),
+      weak: L("The breath is weak: let a real puff of air out of the throat.", "气流太弱：从喉咙送出一口气。"),
+    },
+  },
+  w: {
+    voiced: true,
+    friction: false,
+    tips: {
+      unvoiced: L("Let the vocal folds buzz.", "声带要振动。"),
+      friction: L("/w/ has no friction: round the lips and glide; don't let the teeth touch the lip.", "/w/ 没有摩擦：双唇收圆滑过去，别让牙齿碰唇。"),
+    },
+  },
+  j: {
+    voiced: true,
+    friction: false,
+    tips: {
+      unvoiced: L("Let the vocal folds buzz.", "声带要振动。"),
+      friction: L("/j/ has no friction: bring the tongue near the palate, don't squeeze a gap.", "/j/ 没有摩擦：舌面接近硬腭就行，别挤窄缝。"),
+    },
+  },
+  l: {
+    voiced: true,
+    friction: false,
+    f3: [2200, 3800],
+    tips: {
+      unvoiced: L("Let the vocal folds buzz.", "声带要振动。"),
+      friction: L("/l/ has no friction: touch the tip to the ridge; the air goes round the tongue.", "/l/ 没有摩擦：舌尖抵住齿龈，气流从舌侧出。"),
+      f3High: L("Rest the tip on the ridge; no need to curl it.", "舌尖抵住上齿龈就好，不用卷。"),
+      f3Low: L("Too close to /ɹ/: rest the tip on the ridge, don't pull it back.", "太像 /ɹ/：舌尖抵住上齿龈，不要后卷。"),
+    },
+  },
+  "ɹ": {
+    voiced: true,
+    friction: false,
+    f3: [1200, 2300],
+    tips: {
+      unvoiced: L("Let the vocal folds buzz.", "声带要振动。"),
+      friction: L("/ɹ/ has no friction: the tip comes near the ridge without touching.", "/ɹ/ 没有摩擦：舌尖接近齿龈但不接触。"),
+      f3High: L("Too close to /l/: pull the tip back and raise the tongue body; F3 should fall.", "太像 /l/：舌尖后卷、舌身抬高，F3 会更低。"),
+      f3Low: L("Don't curl the tip too far: near the ridge without touching is enough.", "舌尖别卷太深：接近齿龈但不接触即可。"),
+    },
+  },
+};
+
+/** Friction counts when the spectrum above 2 kHz is noise-like; calibrated on white and harmonic noise. */
+const FRICTION_FLATNESS = 0.12;
+
+/** Read the features against the sound's profile: a few checks and what to change. */
+export function diagnoseConsonant(ipa: string, x: ConsonantFeatures): ConsonantDiagnosis | null {
+  const p = PROFILES[ipa];
+  if (!p) return null;
+  const checks: ConsonantCheck[] = [];
+  const tips: Localized[] = [];
+  const voicedOk = p.voiced ? x.voicedFraction >= 0.35 : x.voicedFraction < 0.35;
+  checks.push({ label: p.voiced ? L("voiced", "声带振动") : L("voiceless", "声带不振动"), ok: voicedOk });
+  if (!voicedOk) {
+    // the tip names the correction: a voiced sound needs voice, a voiceless one must lose it
+    const tip = p.voiced ? p.tips.unvoiced : p.tips.voiced;
+    if (tip) tips.push(tip);
+  }
+  const friction = x.flatness >= FRICTION_FLATNESS;
+  if (p.friction) {
+    checks.push({ label: L("friction", "有摩擦声"), ok: friction });
+    if (!friction && p.tips.weak) tips.push(p.tips.weak);
+  } else {
+    checks.push({ label: L("no friction", "无摩擦"), ok: !friction });
+    if (friction && p.tips.friction) tips.push(p.tips.friction);
+  }
+  if (p.centroid) {
+    const [lo, hi] = p.centroid;
+    const ok = x.centroidHz >= lo && x.centroidHz <= hi;
+    checks.push({ label: L("place (spectral centroid)", "位置（谱重心）"), ok });
+    if (!ok) {
+      const tip = x.centroidHz > hi ? p.tips.high : p.tips.low;
+      if (tip) tips.push(tip);
+    }
+  }
+  if (p.f3 && x.f3 > 0 && x.voicedFraction >= 0.35) {
+    const [lo, hi] = p.f3;
+    const ok = x.f3 >= lo && x.f3 <= hi;
+    checks.push({ label: L("tongue shape (F3)", "舌位（F3）"), ok });
+    if (!ok) {
+      const tip = x.f3 > hi ? p.tips.f3High : p.tips.f3Low;
+      if (tip) tips.push(tip);
+    }
+  }
+  if (x.activeMs < 250) tips.push(L("Hold the sound a little longer and record again.", "把这个音拉长一点再录一次。"));
+  const score = checks.length ? Math.round((100 * checks.filter((c) => c.ok).length) / checks.length) : 0;
+  return { score, checks, tips, features: x };
+}
+
 function median(xs: number[]): number {
   if (!xs.length) return 0;
   const a = xs.slice().sort((x, y) => x - y);
@@ -140,9 +458,19 @@ function monoOf(buffer: AudioBuffer): Float32Array {
 
 /** Pitch (Hz) by normalized autocorrelation, or 0 when the frame isn't periodic. */
 function pitch(x: Float32Array, sr: number): number {
+  const p = periodicity(x, sr);
+  return p.c >= 0.4 ? p.f0 : 0;
+}
+
+/**
+ * The best normalized autocorrelation of the frame and the frequency of its lag. Voiced
+ * fricatives carry noise over the buzz, so their correlation is lower than a vowel's: the
+ * consonant analysis uses its own, looser threshold.
+ */
+function periodicity(x: Float32Array, sr: number): { c: number; f0: number } {
   const minLag = Math.floor(sr / 500);
   const maxLag = Math.min(x.length - 2, Math.floor(sr / 60));
-  if (maxLag <= minLag) return 0;
+  if (maxLag <= minLag) return { c: 0, f0: 0 };
   let mean = 0;
   for (let i = 0; i < x.length; i++) mean += x[i];
   mean /= x.length;
@@ -153,7 +481,7 @@ function pitch(x: Float32Array, sr: number): number {
     w[i] = v;
     r0 += v * v;
   }
-  if (r0 <= 1e-9) return 0;
+  if (r0 <= 1e-9) return { c: 0, f0: 0 };
   let bestLag = 0;
   let bestC = 0;
   for (let lag = minLag; lag <= maxLag; lag++) {
@@ -170,7 +498,7 @@ function pitch(x: Float32Array, sr: number): number {
       bestLag = lag;
     }
   }
-  return bestC >= 0.4 && bestLag > 0 ? sr / bestLag : 0;
+  return { c: bestC, f0: bestLag > 0 ? sr / bestLag : 0 };
 }
 
 /** F1, F2, F3 (Hz) from the peaks of the LPC spectral envelope, order 12. */

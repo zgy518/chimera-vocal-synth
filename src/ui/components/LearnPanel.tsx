@@ -3,7 +3,7 @@ import { useStore } from "../store.ts";
 import { g2p, speakPhrases, stopSpeaking, speakingNow, soundingIpa } from "../speech.ts";
 import { tokenizeIpa, type BodyMix, type PlannedSegment } from "../../wasm/engine.ts";
 import { CONSONANTS_LEARN, VOWELS_LEARN, consonantPosture, drillsFor, fullPosture, postureForIpa, vowelFormants, vowelPosture, type LearnPhoneme } from "../phonemes.ts";
-import { analyze, playClip, recordClip, scoreVowel, stopClip, type Measurement } from "../../audio/pronunciation.ts";
+import { analyze, analyzeConsonant, diagnoseConsonant, playClip, recordClip, scoreVowel, stopClip, type ConsonantDiagnosis, type Measurement } from "../../audio/pronunciation.ts";
 import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { Slider } from "./Controls.tsx";
 import { Chip, Screen } from "./Screen.tsx";
@@ -93,10 +93,16 @@ function FormantPlot({ target, actual }: { target: number[]; actual: number[] })
   );
 }
 
-/** The line under the score: the measured formants, or why there's no score yet. */
-function detailText(result: { score: number | null; measure: Measurement }, kind: "vowel" | "consonant", target: number[] | null, t: (en: string, zh: string) => string): string {
+/** The line under the score: the measured formants or friction, or why there's no score yet. */
+function detailText(result: { score: number | null; measure: Measurement; consonant?: ConsonantDiagnosis | null }, kind: "vowel" | "consonant", target: number[] | null, t: (en: string, zh: string) => string): string {
+  if (kind === "consonant") {
+    const f = result.consonant?.features;
+    if (f) return `${t("Centroid", "谱重心")} ${Math.round(f.centroidHz)} Hz · ${t("voiced", "浊音")} ${Math.round(f.voicedFraction * 100)}% · ${t("friction", "摩擦")} ${f.flatness.toFixed(2)}`;
+    return result.measure.rms > 1e-6
+      ? t("This consonant has no automatic diagnosis yet — compare the mouth and the playback.", "这个辅音暂时没有自动诊断，请对照左侧口型与回放。")
+      : t("No sound detected — say it longer and louder.", "没检测到声音——再大声、拉长一点。");
+  }
   if (result.score !== null) return formantLine(result.measure, target, t);
-  if (kind === "consonant") return formantLine(result.measure, null, t);
   return result.measure.voiced
     ? t("Couldn't measure the vowel's formants — hold a steady vowel a little longer.", "没测到元音的共振峰——把元音拉长、稳住再录一次。")
     : t("No voiced sound detected — say it longer and louder.", "没检测到浊音——再大声、拉长一点。");
@@ -116,7 +122,7 @@ export function LearnRight() {
   const speaking = useSpeaking();
   const [recState, setRecState] = useState<"idle" | "recording" | "analyzing">("idle");
   const [clip, setClip] = useState<AudioBuffer | null>(null);
-  const [result, setResult] = useState<{ score: number | null; measure: Measurement; ipa: string; kind: "vowel" | "consonant"; targetFormants: number[] | null } | null>(null);
+  const [result, setResult] = useState<{ score: number | null; measure: Measurement; ipa: string; kind: "vowel" | "consonant"; targetFormants: number[] | null; consonant?: ConsonantDiagnosis | null } | null>(null);
   const [recError, setRecError] = useState<string | null>(null);
   const [comparing, setComparing] = useState(false);
   const [word, setWord] = useState("think");
@@ -198,9 +204,12 @@ export function LearnRight() {
       setRecState("analyzing");
       const measure = analyze(buffer);
       const tf = target.kind === "vowel" ? vowelFormants(target, targetBody) : null;
+      // a consonant gets the friction/voicing read (stops and a few others have no profile yet)
+      const cf = target.kind === "consonant" ? analyzeConsonant(buffer) : null;
+      const diag = cf ? diagnoseConsonant(target.ipa, cf) : null;
       const measurable = !!tf && measure.formants[0] > 0 && measure.formants[1] > 0;
-      const score = measurable && tf ? scoreVowel(tf, measure.formants) : null;
-      setResult({ score, measure, ipa: target.ipa, kind: target.kind, targetFormants: tf });
+      const score = tf ? (measurable ? scoreVowel(tf, measure.formants) : null) : diag ? diag.score : null;
+      setResult({ score, measure, ipa: target.ipa, kind: target.kind, targetFormants: tf, consonant: diag });
       if (score !== null && target.kind === "vowel") {
         setBest((prev) => {
           if ((prev[target.ipa] ?? -1) >= score) return prev;
@@ -402,10 +411,20 @@ export function LearnRight() {
                   </span>
                 </div>
               )}
-              {result.kind === "consonant" && (
-                <span className="learn-note">
-                  {t("Vowel sounds are scored by formants; for consonants, compare the mouth above and the playback.", "元音才做共振峰打分；辅音请对照左侧口型与回放来练。")}
-                </span>
+              {result.kind === "consonant" && result.consonant && (
+                <div className="learn-cons-diag">
+                  {result.consonant.checks.map((c, i) => (
+                    <span key={i} className={`cons-check${c.ok ? "" : " bad"}`}>
+                      {t(c.label.en, c.label.zh)} {c.ok ? "✓" : "✗"}
+                    </span>
+                  ))}
+                  {result.consonant.tips.map((tip, i) => (
+                    <p key={i} className="learn-tip">
+                      {t(tip.en, tip.zh)}
+                    </p>
+                  ))}
+                  <span className="learn-note">{t("Heuristic check (experimental), not an exam score.", "启发式诊断（实验性），不是考试评分。")}</span>
+                </div>
               )}
             </div>
           )}
