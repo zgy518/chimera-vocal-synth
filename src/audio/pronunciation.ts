@@ -49,15 +49,31 @@ export async function recordClip(ms = 2500): Promise<AudioBuffer> {
 }
 
 let playCtx: AudioContext | null = null;
-/** Play a recorded clip back through the speakers. */
+let playSrc: AudioBufferSourceNode | null = null;
+/** Play a recorded clip back through the speakers (stopping any clip already playing). */
 export function playClip(buffer: AudioBuffer): void {
   if (typeof AudioContext === "undefined") return;
   playCtx ??= new AudioContext();
   void playCtx.resume();
+  stopClip();
   const src = playCtx.createBufferSource();
   src.buffer = buffer;
   src.connect(playCtx.destination);
+  src.onended = () => {
+    if (playSrc === src) playSrc = null;
+  };
+  playSrc = src;
   src.start();
+}
+/** Stop the clip now playing, if any (so it isn't picked up by a recording). */
+export function stopClip(): void {
+  if (!playSrc) return;
+  try {
+    playSrc.stop();
+  } catch {
+    /* already stopped */
+  }
+  playSrc = null;
 }
 
 /** Measure the clip: pitch and formants as the median over its loudest voiced frames. */

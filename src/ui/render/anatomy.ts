@@ -477,7 +477,8 @@ export class AnatomyRenderer {
         const hx = this.X(h.pos), hy = this.Y(h.pos);
         seg(ctx, x + 5, y - 4, hx, hy, colour[h.id], 0.8, { alpha: 0.24 });
         dot(ctx, x + 2, y - 4, 2, colour[h.id], 0.9);
-        label(ctx, h.label.toUpperCase(), x + 9, y, { size: 12, color: colour[h.id], ls: 0.12, align: "left" });
+        // the dot and leader carry the organ's colour; the name stays in a bright text colour so it reads
+        label(ctx, h.label.toUpperCase(), x + 9, y, { size: 12, color: V.white, ls: 0.12, align: "left" });
         y += 17;
       }
     }

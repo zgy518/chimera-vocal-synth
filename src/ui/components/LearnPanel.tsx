@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store.ts";
-import { speakPhrases, speakText, stopSpeaking, speakingNow, soundingIpa } from "../speech.ts";
+import { g2p, speakPhrases, stopSpeaking, speakingNow, soundingIpa } from "../speech.ts";
 import { tokenizeIpa, type BodyMix, type PlannedSegment } from "../../wasm/engine.ts";
 import { CONSONANTS_LEARN, VOWELS_LEARN, consonantPosture, fullPosture, postureForIpa, vowelFormants, vowelPosture, type LearnPhoneme } from "../phonemes.ts";
-import { analyze, playClip, recordClip, scoreVowel, type Measurement } from "../../audio/pronunciation.ts";
+import { analyze, playClip, recordClip, scoreVowel, stopClip, type Measurement } from "../../audio/pronunciation.ts";
 import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { Slider } from "./Controls.tsx";
 import { Chip, Screen } from "./Screen.tsx";
@@ -111,7 +111,7 @@ export function LearnRight() {
   const speaking = useSpeaking();
   const [recState, setRecState] = useState<"idle" | "recording" | "analyzing">("idle");
   const [clip, setClip] = useState<AudioBuffer | null>(null);
-  const [result, setResult] = useState<{ score: number | null; measure: Measurement } | null>(null);
+  const [result, setResult] = useState<{ score: number | null; measure: Measurement; ipa: string; kind: "vowel" | "consonant"; targetFormants: number[] | null } | null>(null);
   const [recError, setRecError] = useState<string | null>(null);
   const [word, setWord] = useState("think");
   const [wordSegs, setWordSegs] = useState<PlannedSegment[]>([]);
@@ -127,10 +127,15 @@ export function LearnRight() {
   selectedRef.current = selected;
   const rateRef = useRef(rate);
   rateRef.current = rate;
+  /** a clip is being captured: no synth or playback may sound and be recorded by the mic */
+  const recordingRef = useRef(false);
 
   // the target posture follows the body: its calibration changes when male/female/child does
   useEffect(() => {
     applyPosture(selectedRef.current, body, rateRef.current);
+    // a score was measured against the old body's target: it no longer applies
+    setResult(null);
+    setClip(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [body]);
 
@@ -141,12 +146,16 @@ export function LearnRight() {
   }, []);
 
   const say = (p: LearnPhoneme) => {
+    if (recordingRef.current) return;
     setSelected(p);
+    setResult(null); // the old score belonged to the old selection
+    setClip(null);
     const st = useStore.getState();
     applyPosture(p, st.body, rateRef.current);
     void st.start().then(() => {
       const s = useStore.getState();
-      if (!s.started) return; // the start error shows on the bar
+      // the audio may have started after the user left Learn: don't speak into another mode
+      if (!s.started || s.mode !== "learn" || recordingRef.current) return;
       const ipa = p.kind === "vowel" ? `ˈ${p.ipa}` : `ˈɑ${p.ipa}ɑ`;
       speakPhrases([{ segments: tokenizeIpa(ipa), intonation: "flat" }], { body: s.body, rate: rateRef.current, f0: s.source.f0 });
     });
@@ -155,32 +164,37 @@ export function LearnRight() {
   const sayRef = useRef(say);
   sayRef.current = say;
   const press = () => {
+    if (recordingRef.current) return;
     if (speakingNow()) return stopSpeaking();
     sayRef.current(selectedRef.current);
   };
 
   // record the learner saying the selected sound, then measure it (vowels scored against the target)
   const record = async () => {
-    if (recState !== "idle") return;
+    if (recState !== "idle" || recordingRef.current) return;
+    recordingRef.current = true;
     setRecError(null);
     setResult(null);
     setRecState("recording");
     stopSpeaking();
+    stopClip(); // a clip already playing would be picked up by the mic
+    // capture the phoneme and the body it is calibrated for now, so the score is measured and shown
+    // against the same target even if the selection or body changes while the clip records
     const target = selectedRef.current;
+    const targetBody = useStore.getState().body;
     try {
       const buffer = await recordClip(2500);
       setClip(buffer);
       setRecState("analyzing");
       const measure = analyze(buffer);
-      const tf = target.kind === "vowel" ? vowelFormants(target, useStore.getState().body) : null;
+      const tf = target.kind === "vowel" ? vowelFormants(target, targetBody) : null;
       const measurable = !!tf && measure.formants[0] > 0 && measure.formants[1] > 0;
       const score = measurable && tf ? scoreVowel(tf, measure.formants) : null;
-      setResult({ score, measure });
+      setResult({ score, measure, ipa: target.ipa, kind: target.kind, targetFormants: tf });
       if (score !== null && target.kind === "vowel") {
-        const key = target.target ?? target.ipa;
         setBest((prev) => {
-          if ((prev[key] ?? -1) >= score) return prev;
-          const next = { ...prev, [key]: score };
+          if ((prev[target.ipa] ?? -1) >= score) return prev;
+          const next = { ...prev, [target.ipa]: score };
           saveBest(next);
           return next;
         });
@@ -188,19 +202,18 @@ export function LearnRight() {
     } catch (e) {
       setRecError(e instanceof Error ? e.message : String(e));
     } finally {
+      recordingRef.current = false;
       setRecState("idle");
     }
   };
-  const targetFormants = selected.kind === "vowel" ? vowelFormants(selected, body) : null;
-  const bestKey = selected.kind === "vowel" ? (selected.target ?? selected.ipa) : null;
-  const bestScore = bestKey ? best[bestKey] : undefined;
+  // best score is per phoneme (aɪ and aʊ are different sounds even though both score against "a")
+  const bestScore = selected.kind === "vowel" ? best[selected.ipa] : undefined;
   // the attempted vowel with the lowest best score, for the "Weakest" button
   const weakest = (() => {
     let w: LearnPhoneme | undefined;
     let lo = Infinity;
     for (const p of VOWELS_LEARN) {
-      const k = p.target ?? p.ipa;
-      const s = best[k];
+      const s = best[p.ipa];
       if (s !== undefined && s < lo) {
         lo = s;
         w = p;
@@ -211,24 +224,38 @@ export function LearnRight() {
 
   // say a whole word, then show its phonemes (the strip highlights the one sounding now)
   const sayWord = async () => {
+    if (recordingRef.current) return;
     const text = word.trim();
     if (!text) return;
     stopSpeaking();
-    const st = useStore.getState();
-    await st.start();
-    const s = useStore.getState();
-    if (!s.started) return;
-    const sp = await speakText(text, { ipa: false, lang: "en", body: s.body, rate: rateRef.current, f0: s.source.f0 });
-    if (sp) setWordSegs(sp.plan.segments);
+    try {
+      const st = useStore.getState();
+      await st.start();
+      if (!useStore.getState().started) return;
+      try {
+        await g2p.load();
+      } catch {
+        // the dictionary is unavailable: the letter-to-sound rules still work
+      }
+      // the load may have finished after the user left Learn or began recording: check before speaking
+      const s = useStore.getState();
+      if (!s.started || s.mode !== "learn" || recordingRef.current) return;
+      const phrases = g2p.toPhrases(text);
+      if (!phrases.length) return;
+      setWordSegs(speakPhrases(phrases, { body: s.body, rate: rateRef.current, f0: s.source.f0 }).plan.segments);
+    } catch (e) {
+      setRecError(e instanceof Error ? e.message : String(e));
+    }
   };
   // click a phoneme in the strip: take its posture and say it
   const sayIpa = (ipa: string) => {
+    if (recordingRef.current) return;
     const st = useStore.getState();
     const { kind, partial } = postureForIpa(ipa, st.body, rateRef.current);
     if (partial) st.setArtic(fullPosture(partial), false);
     void st.start().then(() => {
       const s = useStore.getState();
-      if (!s.started) return;
+      if (!s.started || s.mode !== "learn" || recordingRef.current) return;
       const carrier = kind === "vowel" ? `ˈ${ipa}` : `ˈɑ${ipa}ɑ`;
       speakPhrases([{ segments: tokenizeIpa(carrier), intonation: "flat" }], { body: s.body, rate: rateRef.current, f0: s.source.f0 });
     });
@@ -260,7 +287,7 @@ export function LearnRight() {
             placeholder="type a word"
             aria-label="Word to say"
           />
-          <Chip toggle={false} onClick={() => void sayWord()}>
+          <Chip toggle={false} disabled={recState !== "idle"} onClick={() => void sayWord()}>
             Say
           </Chip>
         </div>
@@ -289,12 +316,12 @@ export function LearnRight() {
               {recState === "recording" ? "Recording…" : recState === "analyzing" ? "Analysing…" : "Record"}
             </Chip>
             {clip && (
-              <Chip toggle={false} onClick={() => playClip(clip)}>
+              <Chip toggle={false} disabled={recState !== "idle"} onClick={() => !recordingRef.current && playClip(clip)}>
                 Play mine
               </Chip>
             )}
             {weakest && (
-              <Chip toggle={false} onClick={() => say(weakest)} title="练习你得分最低的元音">
+              <Chip toggle={false} disabled={recState !== "idle"} onClick={() => say(weakest)} title="练习你得分最低的元音">
                 Weakest
               </Chip>
             )}
@@ -307,10 +334,10 @@ export function LearnRight() {
                   <span className="score-max">/100</span>
                 </span>
               )}
-              <span className="score-detail">{detailText(result, selected.kind, targetFormants)}</span>
-              {selected.kind === "vowel" && result.score !== null && targetFormants && (
+              <span className="score-detail">{detailText(result, result.kind, result.targetFormants)}</span>
+              {result.kind === "vowel" && result.score !== null && result.targetFormants && (
                 <div className="learn-plot">
-                  <FormantPlot target={targetFormants} actual={result.measure.formants} />
+                  <FormantPlot target={result.targetFormants} actual={result.measure.formants} />
                   <span className="plot-legend">
                     <span>
                       <i className="dot target" /> target
@@ -321,7 +348,7 @@ export function LearnRight() {
                   </span>
                 </div>
               )}
-              {selected.kind === "consonant" && <span className="learn-note">元音才做共振峰打分；辅音请对照左侧口型与回放来练。</span>}
+              {result.kind === "consonant" && <span className="learn-note">元音才做共振峰打分；辅音请对照左侧口型与回放来练。</span>}
             </div>
           )}
           {recError && (
