@@ -70,4 +70,21 @@ describe("formant estimation", () => {
       expect(Math.abs(m.formants[1] - F[1])).toBeLessThan(160);
     }
   });
+
+  test("a loud transient does not derail the estimate (median over frames)", () => {
+    const F: [number, number, number] = [700, 1300, 2500];
+    const samples = synthVowel(120, [
+      [F[0], 80],
+      [F[1], 100],
+      [F[2], 150],
+    ]);
+    // a 40 ms noise burst at the start, louder than the vowel, is one bad frame
+    let seed = 12345;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
+    for (let i = 200; i < 200 + Math.floor(0.04 * SR); i++) samples[i] = rnd() * 1.6;
+    const buffer = { sampleRate: SR, length: samples.length, numberOfChannels: 1, getChannelData: () => samples } as unknown as AudioBuffer;
+    const m = analyze(buffer);
+    expect(Math.abs(m.formants[0] - F[0])).toBeLessThan(120);
+    expect(Math.abs(m.formants[1] - F[1])).toBeLessThan(180);
+  });
 });

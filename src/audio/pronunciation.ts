@@ -60,7 +60,7 @@ export function playClip(buffer: AudioBuffer): void {
   src.start();
 }
 
-/** Measure the clip's loudest frame: pitch and formants. */
+/** Measure the clip: pitch and formants as the median over its loudest voiced frames. */
 export function analyze(buffer: AudioBuffer): Measurement {
   const sr = buffer.sampleRate;
   const mono = monoOf(buffer);
@@ -68,19 +68,41 @@ export function analyze(buffer: AudioBuffer): Measurement {
   const win = Math.min(n, Math.round(0.045 * sr));
   if (!win) return { voiced: false, f0: 0, formants: [0, 0, 0], rms: 0 };
   const hop = Math.max(1, Math.round(win / 2));
-  let best = 0;
-  let bestEnergy = -1;
+  // per-frame energy; the loudest frames within ~20 dB of the peak, up to 16, are the vowel's sustained
+  // part. The 1 % floor keeps the vowel even when a loud transient (a click, a plosive) tops the peak;
+  // the median over the 16 then discards the transient's frame or two.
+  const frames: { start: number; energy: number }[] = [];
+  let maxE = 0;
   for (let start = 0; start + win <= n; start += hop) {
     let e = 0;
     for (let i = 0; i < win; i++) e += mono[start + i] * mono[start + i];
-    if (e > bestEnergy) {
-      bestEnergy = e;
-      best = start;
-    }
+    frames.push({ start, energy: e });
+    if (e > maxE) maxE = e;
   }
-  const frame = mono.subarray(best, best + win);
-  const f0 = pitch(frame, sr);
-  return { voiced: f0 > 0, f0, formants: lpcFormants(frame, sr), rms: Math.sqrt(Math.max(0, bestEnergy) / win) };
+  if (maxE <= 1e-9) return { voiced: false, f0: 0, formants: [0, 0, 0], rms: 0 };
+  const loud = frames
+    .filter((f) => f.energy >= 0.01 * maxE)
+    .sort((a, b) => b.energy - a.energy)
+    .slice(0, 16);
+  // the median across frames rejects one bad (transient or noisy) frame; a single loud frame is the fallback
+  const f0s: number[] = [];
+  const fs: number[][] = [[], [], []];
+  for (const fr of loud) {
+    const frame = mono.subarray(fr.start, fr.start + win);
+    const f0 = pitch(frame, sr);
+    if (f0 > 0) f0s.push(f0);
+    const fm = lpcFormants(frame, sr);
+    for (let i = 0; i < 3; i++) if (fm[i] > 0) fs[i].push(fm[i]);
+  }
+  const f0 = median(f0s);
+  return { voiced: f0 > 0, f0, formants: [median(fs[0]), median(fs[1]), median(fs[2])], rms: Math.sqrt(maxE / win) };
+}
+
+function median(xs: number[]): number {
+  if (!xs.length) return 0;
+  const a = xs.slice().sort((x, y) => x - y);
+  const m = a.length >> 1;
+  return a.length % 2 ? a[m] : 0.5 * (a[m - 1] + a[m]);
 }
 
 /** Grade a vowel 0–100 by how close the measured formants are to the calibrated target. */
