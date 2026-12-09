@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store.ts";
 import { g2p, speakPhrases, stopSpeaking, speakingNow, soundingIpa } from "../speech.ts";
 import { tokenizeIpa, type BodyMix, type PlannedSegment } from "../../wasm/engine.ts";
-import { CONSONANTS_LEARN, VOWELS_LEARN, consonantPosture, drillsFor, fullPosture, postureForIpa, vowelFormants, vowelPosture, type LearnPhoneme } from "../phonemes.ts";
+import { CONSONANTS_LEARN, VOWELS_LEARN, consonantPosture, drillsFor, fullPosture, postureForIpa, ukIpa, vowelFormants, vowelPosture, type LearnPhoneme } from "../phonemes.ts";
 import { analyze, analyzeConsonant, diagnoseConsonant, playClip, recordClip, scoreVowel, stopClip, type ConsonantDiagnosis, type Measurement } from "../../audio/pronunciation.ts";
 import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { Slider } from "./Controls.tsx";
@@ -358,6 +358,9 @@ export function LearnRight() {
             <span className="learn-example">{selected.example}</span>
             {bestScore !== undefined && <span className="learn-best">{t("best", "最高")} {bestScore}</span>}
           </div>
+          <p className="learn-accent-note">
+            {t("UK symbol", "英式符号")} /{ukIpa(selected)}/ · {t("audio: General American", "音频：通用美音")}
+          </p>
           <p className="learn-zh" lang="zh-Hans">
             {selected.zh}
           </p>

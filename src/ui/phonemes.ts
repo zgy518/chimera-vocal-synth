@@ -98,6 +98,59 @@ export const CONSONANTS_LEARN: LearnPhoneme[] = [
   c("j", "yes", "舌面接近硬腭，快速滑向后面的元音，声带振动。"),
 ];
 
+/**
+ * The British symbol for the same sound, shown beside the American one as a reference. British
+ * has extra vowels (ɒ lot, ɪə near, eə hair, ʊə tour) that arrive with the UK audio pack; ɹ is
+ * written r, and the r-coloured vowels ɝ become ɜː.
+ */
+const UK_SYMBOL: Record<string, string> = {
+  i: "iː",
+  "ɪ": "ɪ",
+  "ɛ": "e",
+  "æ": "æ",
+  "ɑ": "ɑː",
+  "ʌ": "ʌ",
+  "ɔ": "ɔː",
+  "ʊ": "ʊ",
+  u: "uː",
+  "ə": "ə",
+  "ɝ": "ɜː",
+  "eɪ": "eɪ",
+  "aɪ": "aɪ",
+  "ɔɪ": "ɔɪ",
+  "aʊ": "aʊ",
+  "oʊ": "əʊ",
+  p: "p",
+  b: "b",
+  t: "t",
+  d: "d",
+  k: "k",
+  g: "g",
+  f: "f",
+  v: "v",
+  "θ": "θ",
+  "ð": "ð",
+  s: "s",
+  z: "z",
+  "ʃ": "ʃ",
+  "ʒ": "ʒ",
+  h: "h",
+  "tʃ": "tʃ",
+  "dʒ": "dʒ",
+  m: "m",
+  n: "n",
+  "ŋ": "ŋ",
+  l: "l",
+  "ɹ": "r",
+  w: "w",
+  j: "j",
+};
+
+/** The British symbol for the sound (the same as the American when there is no difference). */
+export function ukIpa(p: LearnPhoneme): string {
+  return UK_SYMBOL[p.ipa] ?? p.ipa;
+}
+
 /** A few more words with each sound, for the Selected panel's quick drills. */
 const DRILLS: Record<string, string[]> = {
   i: ["see", "tea", "need"],

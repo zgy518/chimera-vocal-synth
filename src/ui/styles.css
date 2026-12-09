@@ -2236,6 +2236,13 @@ input[type="range"]::-moz-range-thumb {
   letter-spacing: 0.08em;
 }
 
+.learn-accent-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
 .learn-zh {
   margin: 0;
   max-width: 42em;
