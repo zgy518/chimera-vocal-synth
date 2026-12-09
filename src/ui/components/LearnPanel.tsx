@@ -49,6 +49,29 @@ function formantLine(m: Measurement, target: number[] | null): string {
 }
 
 const scoreClass = (score: number): string => (score >= 80 ? "" : score >= 50 ? "ok" : "low");
+const clamp01 = (x: number): number => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
+
+/** The learner's vowel against the target on the F1–F2 plane (front and high towards the top-left). */
+function FormantPlot({ target, actual }: { target: number[]; actual: number[] }) {
+  const W = 200;
+  const H = 130;
+  const pad = 10;
+  // F2 (front–back) runs right→left; F1 (close–open) runs top→bottom
+  const px = (f2: number) => pad + (1 - clamp01((f2 - 800) / 1800)) * (W - 2 * pad);
+  const py = (f1: number) => pad + clamp01((f1 - 200) / 800) * (H - 2 * pad);
+  const tx = px(target[1]);
+  const ty = py(target[0]);
+  const ax = px(actual[1]);
+  const ay = py(actual[0]);
+  return (
+    <svg className="formant-plot" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Your vowel against the target on the F1–F2 plane">
+      <rect x={pad} y={pad} width={W - 2 * pad} height={H - 2 * pad} fill="none" stroke="var(--frame)" strokeWidth={1} />
+      <line x1={tx} y1={ty} x2={ax} y2={ay} stroke="var(--blue-mid)" strokeWidth={1} strokeDasharray="3 3" />
+      <circle cx={tx} cy={ty} r={5} fill="none" stroke="var(--green)" strokeWidth={1.5} />
+      <circle cx={ax} cy={ay} r={4.5} fill="#e8b04b" />
+    </svg>
+  );
+}
 
 /** The line under the score: the measured formants, or why there's no score yet. */
 function detailText(result: { score: number | null; measure: Measurement }, kind: "vowel" | "consonant", target: number[] | null): string {
@@ -236,6 +259,19 @@ export function LearnRight() {
                 </span>
               )}
               <span className="score-detail">{detailText(result, selected.kind, targetFormants)}</span>
+              {selected.kind === "vowel" && result.score !== null && targetFormants && (
+                <div className="learn-plot">
+                  <FormantPlot target={targetFormants} actual={result.measure.formants} />
+                  <span className="plot-legend">
+                    <span>
+                      <i className="dot target" /> target
+                    </span>
+                    <span>
+                      <i className="dot you" /> you
+                    </span>
+                  </span>
+                </div>
+              )}
               {selected.kind === "consonant" && <span className="learn-note">元音才做共振峰打分；辅音请对照左侧口型与回放来练。</span>}
             </div>
           )}

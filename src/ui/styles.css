@@ -2320,6 +2320,49 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text);
 }
 
+.learn-plot {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.formant-plot {
+  flex: 0 0 auto;
+  width: 200px;
+  max-width: 100%;
+  height: auto;
+}
+
+.plot-legend {
+  display: inline-flex;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.plot-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.plot-legend .dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.plot-legend .dot.target {
+  border: 1.5px solid var(--green);
+}
+
+.plot-legend .dot.you {
+  background: #e8b04b;
+}
+
 .learn-note {
   flex-basis: 100%;
   font-size: 12px;
