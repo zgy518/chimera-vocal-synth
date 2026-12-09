@@ -2299,7 +2299,44 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .report-weak {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
   color: var(--green);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.learn-drill-panel {
+  gap: 8px;
+}
+
+.drill-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.drill-word {
+  padding: 4px 9px;
+  border: 1px solid var(--line-strong);
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.drill-word.now {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.drill-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .report-list {

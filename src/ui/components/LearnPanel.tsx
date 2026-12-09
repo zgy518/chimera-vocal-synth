@@ -115,8 +115,95 @@ function detailText(result: { score: number | null; measure: Measurement; conson
     : t("No voiced sound detected — say it longer and louder.", "没检测到浊音——再大声、拉长一点。");
 }
 
+interface DrillState {
+  target: LearnPhoneme;
+  words: string[];
+  index: number;
+  scores: (number | null)[];
+  phase: "listen" | "ready" | "recording" | "done";
+  segs: PlannedSegment[] | null;
+  /** a vowel that is the word's stressed vowel can be graded from the whole word */
+  useWord: boolean;
+}
+
+/** A 30-second drill: three words, listen then one recording each, with a score summary. */
+function DrillView({ drill, t, onRecord, onExit, onAgain }: { drill: DrillState; t: (en: string, zh: string) => string; onRecord: () => void; onExit: () => void; onAgain: () => void }) {
+  const scores = drill.scores.filter((s): s is number => s !== null);
+  const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+  const best = scores.length ? Math.max(...scores) : null;
+  const done = drill.phase === "done";
+  return (
+    <div className="learn-hint learn-drill-panel">
+      <div className="learn-head">
+        <span className="learn-ipa" lang="en">{drill.target.ipa}</span>
+        <span className="learn-example">{t("30-second drill", "30 秒微练习")}</span>
+        <span className="learn-best">{done ? t("done", "完成") : `${drill.index + 1} / ${drill.words.length}`}</span>
+      </div>
+      <div className="drill-words">
+        {drill.words.map((w, i) => (
+          <span key={w} className={`drill-word${i === drill.index && !done ? " now" : ""}`}>
+            {w}
+          </span>
+        ))}
+      </div>
+      {done ? (
+        <div className="learn-score">
+          {avg !== null && (
+            <span className={`score-num ${scoreClass(avg)}`}>
+              {avg}
+              <span className="score-max">/100</span>
+            </span>
+          )}
+          <span className="score-detail">
+            {t("average", "平均")} {avg ?? "—"} · {t("best", "最好")} {best ?? "—"}
+          </span>
+        </div>
+      ) : (
+        <>
+          <p className="learn-zh">
+            {drill.phase === "listen"
+              ? t("Listen to the model; the record button enables when it finishes.", "先听标准音，播完后录音按钮可用。")
+              : drill.useWord
+                ? t("Say the whole word; its stressed vowel is scored.", "读整个词，评重读元音。")
+                : t("Say just this sound and record; the word is context.", "单独念这个音并录音；单词只作语境。")}
+          </p>
+          <div className="learn-rec">
+            <Chip toggle={false} disabled={drill.phase !== "ready"} onClick={onRecord}>
+              {drill.phase === "recording" ? t("Recording…", "录音中…") : drill.useWord ? t("Record word", "录这个词") : t("Record sound", "录这个音")}
+            </Chip>
+            <Chip toggle={false} disabled={drill.phase === "recording"} onClick={onExit}>
+              {t("Exit", "退出")}
+            </Chip>
+          </div>
+        </>
+      )}
+      <div className="drill-scores">
+        {drill.scores.map((s, i) => {
+          const cls = s !== null ? scoreClass(s) : "";
+          return (
+            <span key={i} className={`report-score${cls ? ` ${cls}` : ""}`}>
+              {s ?? "—"}
+            </span>
+          );
+        })}
+      </div>
+      {done && (
+        <div className="learn-rec">
+          <Chip toggle={false} onClick={onAgain}>
+            {t("Again", "再练一次")}
+          </Chip>
+          <Chip toggle={false} onClick={onExit}>
+            {t("Done", "完成")}
+          </Chip>
+        </div>
+      )}
+      <p className="learn-note">{t("Three words, one recording each; every scored attempt joins the history.", "三个词各录一次；每次有效测量都会进入历史。")}</p>
+    </div>
+  );
+}
+
 /** The practice report: counts, the weakest sounds, recent attempts and a copyable text. */
-function ReportView({ history, t, onClear }: { history: Attempt[]; t: (en: string, zh: string) => string; onClear: () => void }) {
+function ReportView({ history, t, onClear, onDrill }: { history: Attempt[]; t: (en: string, zh: string) => string; onClear: () => void; onDrill: (kind: Attempt["kind"], ipa: string) => void }) {
   const [copied, setCopied] = useState(false);
   const s = summarise(history);
   const copy = async () => {
@@ -153,9 +240,9 @@ function ReportView({ history, t, onClear }: { history: Attempt[]; t: (en: strin
       <div className="report-section">
         <span className="learn-drills-label">{t("Weakest", "最弱")}</span>
         {s.weakest.map((w) => (
-          <span key={`${w.kind}:${w.ipa}`} className="report-weak">
+          <button key={`${w.kind}:${w.ipa}`} type="button" className="report-weak" onClick={() => onDrill(w.kind, w.ipa)} title={t("Practise this sound", "练这个音")}>
             /{w.ipa}/ {w.best}
-          </span>
+          </button>
         ))}
       </div>
       <div className="learn-drills-label">{t("Recent", "最近")}</div>
@@ -214,6 +301,9 @@ export function LearnRight() {
   const historyRef = useRef(history);
   historyRef.current = history;
   const [panel, setPanel] = useState<"selected" | "report">("selected");
+  const [drill, setDrill] = useState<DrillState | null>(null);
+  const drillRef = useRef<DrillState | null>(null);
+  drillRef.current = drill;
   const busy = recState !== "idle" || wordRec !== "idle" || comparing;
 
   const addAttempt = (a: { kind: Attempt["kind"]; ipa: string; score: number; word?: string }) => {
@@ -249,6 +339,7 @@ export function LearnRight() {
     setClip(null);
     setWordCheck(null);
     setWordClip(null);
+    setDrill(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [body]);
 
@@ -287,8 +378,8 @@ export function LearnRight() {
   };
 
   // record the learner saying the selected sound, then measure it (vowels scored against the target)
-  const record = async () => {
-    if (recState !== "idle" || recordingRef.current) return;
+  const record = async (targetOverride?: LearnPhoneme): Promise<number | null> => {
+    if (recState !== "idle" || recordingRef.current) return null;
     recordingRef.current = true;
     setRecError(null);
     setResult(null);
@@ -297,8 +388,9 @@ export function LearnRight() {
     stopClip(); // a clip already playing would be picked up by the mic
     // capture the phoneme and the body it is calibrated for now, so the score is measured and shown
     // against the same target even if the selection or body changes while the clip records
-    const target = selectedRef.current;
+    const target = targetOverride ?? selectedRef.current;
     const targetBody = useStore.getState().body;
+    let out: number | null = null;
     try {
       const buffer = await recordClip(2500);
       setClip(buffer);
@@ -310,6 +402,7 @@ export function LearnRight() {
       const diag = cf ? diagnoseConsonant(target.ipa, cf) : null;
       const measurable = !!tf && measure.formants[0] > 0 && measure.formants[1] > 0;
       const score = tf ? (measurable ? scoreVowel(tf, measure.formants) : null) : diag ? diag.score : null;
+      out = score;
       setResult({ score, measure, ipa: target.ipa, kind: target.kind, targetFormants: tf, consonant: diag });
       if (score !== null) addAttempt({ kind: target.kind, ipa: target.ipa, score });
       if (score !== null && target.kind === "vowel") {
@@ -326,20 +419,22 @@ export function LearnRight() {
       recordingRef.current = false;
       setRecState("idle");
     }
+    return out;
   };
   // record the whole word once; score its stressed vowel against the phoneme's calibrated target
-  const recordWord = async () => {
-    if (recordingRef.current || recState !== "idle" || wordRec !== "idle" || comparing) return;
-    if (!wordSegs.length) return;
+  const recordWord = async (textOverride?: string, segsOverride?: PlannedSegment[]): Promise<number | null> => {
+    if (recordingRef.current || recState !== "idle" || wordRec !== "idle" || comparing) return null;
+    const segs = segsOverride ?? wordSegs;
+    if (!segs.length) return null;
     const targetBody = useStore.getState().body;
-    const text = word.trim();
-    const plan = { t0: wordSegs[0].t0, t1: wordSegs[wordSegs.length - 1].t1 };
-    const candidates = wordSegs
+    const text = (textOverride ?? word).trim();
+    const plan = { t0: segs[0].t0, t1: segs[segs.length - 1].t1 };
+    const candidates = segs
       .map((s, i) => ({ s, i, p: vowelForIpa(s.ipa) }))
       .filter((x): x is { s: PlannedSegment; i: number; p: LearnPhoneme } => !!x.p && !!vowelFormants(x.p, targetBody));
     if (!candidates.length) {
       setWordError(t("This word has no vowel with a measured target.", "这个词里没有可测的元音。"));
-      return;
+      return null;
     }
     // primary stress, then secondary, then the first vowel (single-syllable words land here)
     const chosen = candidates.find((x) => x.s.stress === 1) ?? candidates.find((x) => x.s.stress === 2) ?? candidates[0];
@@ -355,14 +450,16 @@ export function LearnRight() {
       const buffer = await recordClip(3000);
       // the user may have left Learn or changed the voice while the clip recorded
       const s = useStore.getState();
-      if (s.mode !== "learn" || !sameBody(s.body, targetBody)) return;
+      if (s.mode !== "learn" || !sameBody(s.body, targetBody)) return null;
       setWordClip(buffer);
       setWordRec("analyzing");
       const result = scoreWordVowel(buffer, chosen.s, plan, target);
       setWordCheck({ result, target, index: chosen.i });
       if (result.score !== null) addAttempt({ kind: "word", ipa: result.ipa, score: result.score, word: text });
+      return result.score;
     } catch (e) {
       setWordError(e instanceof Error ? e.message : String(e));
+      return null;
     } finally {
       recordingRef.current = false;
       setWordRec("idle");
@@ -402,16 +499,13 @@ export function LearnRight() {
     return w;
   })();
 
-  // say a whole word, then show its phonemes (the strip highlights the one sounding now)
-  const sayWord = async (text = word) => {
-    if (recordingRef.current) return;
-    const trimmed = text.trim();
-    if (!trimmed) return;
+  /** Plan and say a word, show its strip, and return the segments (the drill cues words with it). */
+  const planAndSay = async (text: string): Promise<PlannedSegment[] | null> => {
     stopSpeaking();
     try {
       const st = useStore.getState();
       await st.start();
-      if (!useStore.getState().started) return;
+      if (!useStore.getState().started) return null;
       try {
         await g2p.load();
       } catch {
@@ -419,13 +513,27 @@ export function LearnRight() {
       }
       // the load may have finished after the user left Learn or began recording: check before speaking
       const s = useStore.getState();
-      if (!s.started || s.mode !== "learn" || recordingRef.current) return;
-      const phrases = g2p.toPhrases(trimmed);
-      if (!phrases.length) return;
-      setWordSegs(speakPhrases(phrases, { body: s.body, rate: rateRef.current, f0: s.source.f0 }).plan.segments);
+      if (!s.started || s.mode !== "learn" || recordingRef.current) return null;
+      const phrases = g2p.toPhrases(text);
+      if (!phrases.length) return null;
+      const segs = speakPhrases(phrases, { body: s.body, rate: rateRef.current, f0: s.source.f0 }).plan.segments;
+      setWord(text);
+      setWordSegs(segs);
+      setWordCheck(null);
+      setWordClip(null);
+      setWordError(null);
+      return segs;
     } catch (e) {
       setRecError(e instanceof Error ? e.message : String(e));
+      return null;
     }
+  };
+  // say a whole word, then show its phonemes (the strip highlights the one sounding now)
+  const sayWord = async (text = word) => {
+    if (recordingRef.current) return;
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    await planAndSay(trimmed);
   };
   // a drill word: put it in the box, say it, then its strip invites a sound-by-sound practice
   const loadDrill = (w: string) => {
@@ -453,6 +561,78 @@ export function LearnRight() {
       const carrier = kind === "vowel" ? `ˈ${ipa}` : `ˈɑ${ipa}ɑ`;
       speakPhrases([{ segments: tokenizeIpa(carrier), intonation: "flat" }], { body: s.body, rate: rateRef.current, f0: s.source.f0 });
     });
+  };
+
+  // ---- 30-second drill: three words, listen then one recording each
+  const cueDrill = async (start: DrillState, index: number) => {
+    const segs = await planAndSay(start.words[index]);
+    const cur = drillRef.current;
+    if (!cur || cur.target !== start.target || cur.words !== start.words || useStore.getState().mode !== "learn") return;
+    const stressed = segs?.find((s) => s.stress === 1 && vowelForIpa(s.ipa)) ?? segs?.find((s) => vowelForIpa(s.ipa));
+    const target = start.target;
+    const useWord = target.kind === "vowel" && !!stressed && (stressed.ipa === target.ipa || target.sounds.includes(stressed.ipa)) && !!vowelFormants(target, useStore.getState().body);
+    const listening: DrillState = { ...cur, index, segs, phase: "listen", useWord };
+    setDrill(listening);
+    drillRef.current = listening;
+    // let the model start, then wait it out before the record button enables
+    await new Promise((r) => setTimeout(r, 200));
+    for (let i = 0; i < 120 && speakingNow(); i++) await new Promise((r) => setTimeout(r, 50));
+    const after = drillRef.current;
+    if (!after || after !== listening || after.index !== index) return;
+    const ready: DrillState = { ...after, phase: "ready" };
+    setDrill(ready);
+    drillRef.current = ready;
+  };
+
+  const startDrill = (p: LearnPhoneme) => {
+    if (busy) return;
+    const words = drillsFor(p).slice(0, 3);
+    if (!words.length) return;
+    applyPosture(p, useStore.getState().body, rateRef.current);
+    setSelected(p);
+    setPanel("selected");
+    const d: DrillState = { target: p, words, index: 0, scores: [], phase: "listen", segs: null, useWord: false };
+    setDrill(d);
+    drillRef.current = d;
+    void cueDrill(d, 0);
+  };
+
+  const drillRecord = async () => {
+    const d = drillRef.current;
+    if (!d || d.phase !== "ready" || busy) return;
+    const recording: DrillState = { ...d, phase: "recording" };
+    setDrill(recording);
+    drillRef.current = recording;
+    applyPosture(d.target, useStore.getState().body, rateRef.current);
+    const score = d.useWord && d.segs ? await recordWord(d.words[d.index], d.segs) : await record(d.target);
+    const cur = drillRef.current;
+    if (!cur) return;
+    const scores = [...cur.scores, score];
+    if (cur.index + 1 < cur.words.length) {
+      const next: DrillState = { ...cur, index: cur.index + 1, scores, phase: "listen", segs: null, useWord: false };
+      setDrill(next);
+      drillRef.current = next;
+      void cueDrill(next, next.index);
+    } else {
+      const done: DrillState = { ...cur, scores, phase: "done" };
+      setDrill(done);
+      drillRef.current = done;
+    }
+  };
+
+  const stopDrill = () => {
+    stopSpeaking();
+    setDrill(null);
+    drillRef.current = null;
+  };
+
+  const targetFromHistory = (kind: Attempt["kind"], ipa: string): LearnPhoneme | null => {
+    if (kind === "consonant") return CONSONANTS_LEARN.find((p) => p.ipa === ipa) ?? null;
+    return VOWELS_LEARN.find((p) => p.ipa === ipa) ?? VOWELS_LEARN.find((p) => p.sounds.includes(ipa)) ?? null;
+  };
+  const drillFromHistory = (kind: Attempt["kind"], ipa: string) => {
+    const p = targetFromHistory(kind, ipa);
+    if (p) startDrill(p);
   };
 
   return (
@@ -543,7 +723,10 @@ export function LearnRight() {
           </Chip>
         </div>
         {panel === "selected" ? (
-          <div className="learn-hint">
+          drill ? (
+            <DrillView drill={drill} t={t} onRecord={() => void drillRecord()} onExit={stopDrill} onAgain={() => startDrill(drill.target)} />
+          ) : (
+            <div className="learn-hint">
           <div className="learn-head">
             <span className="learn-ipa" lang="en">{selected.ipa}</span>
             <span className="learn-example">{selected.example}</span>
@@ -562,6 +745,9 @@ export function LearnRight() {
                 {w}
               </Chip>
             ))}
+            <Chip toggle={false} disabled={busy} onClick={() => startDrill(selected)}>
+              {t("30s drill", "30 秒微练习")}
+            </Chip>
           </div>
           <div className="learn-rec">
             <Chip on={recState === "recording"} toggle={false} onClick={() => void record()} disabled={busy}>
@@ -628,9 +814,10 @@ export function LearnRight() {
               {recError}
             </p>
           )}
-          </div>
+            </div>
+          )
         ) : (
-          <ReportView history={history} t={t} onClear={clearHistory} />
+          <ReportView history={history} t={t} onClear={clearHistory} onDrill={drillFromHistory} />
         )}
       </Screen>
     </div>
