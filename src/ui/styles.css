@@ -2139,6 +2139,102 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
+/* ---------- Learn: pick a phoneme, see its posture on the head, hear it slowly */
+.right-learn {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
+  grid-template-areas: "act act" "vowels cons" "hint hint";
+}
+
+.s-learn-vowels { grid-area: vowels; }
+.s-learn-cons { grid-area: cons; }
+.s-learn-hint { grid-area: hint; }
+
+.phoneme-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+  padding: 8px 12px 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* IPA symbols, not words: keep them lowercase and neither letter-spaced nor lit before selection */
+.phoneme-chip {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 15px;
+  line-height: 1.1;
+  padding: 6px 10px;
+  min-width: 34px;
+  min-height: 28px;
+}
+
+.phoneme-chip.now {
+  color: var(--green);
+  border-color: var(--green);
+  outline: 1px solid var(--green);
+  outline-offset: 1px;
+  box-shadow: 0 0 6px rgba(91, 227, 129, 0.5);
+  text-shadow: 0 0 3px rgba(91, 227, 129, 0.7);
+}
+
+.learn-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 14px 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.learn-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.learn-ipa {
+  font-size: 28px;
+  line-height: 1;
+  color: var(--green);
+  text-shadow: 0 0 5px rgba(91, 227, 129, 0.5);
+  text-transform: none;
+}
+
+.learn-example {
+  font-size: 12px;
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+}
+
+.learn-zh {
+  margin: 0;
+  max-width: 42em;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+@media (max-width: 1100px) {
+  .right-learn {
+    grid-template-rows: none;
+    grid-template-areas: "act act" "vowels cons" "hint hint";
+  }
+  .right-learn .screen-body {
+    min-height: 190px;
+  }
+}
+
+@media (max-width: 640px) {
+  .right-learn {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "act" "vowels" "cons" "hint";
+  }
+}
+
 /* ---------- Sing */
 /* the words right under the button that sings them; the pitch roll only shows what was sung: a
    smaller share than it had, so the song's button fits a 1280 x 800 window and the keys keep

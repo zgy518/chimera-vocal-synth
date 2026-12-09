@@ -57,7 +57,7 @@ export const VIEWPORTS: { w: number; h: number; fit?: boolean }[] = [
   { w: 1920, h: 1080 },
   { w: 2560, h: 1440 },
 ];
-const MODES = ["play", "speak", "sing", "bestiary", "beatbox"] as const;
+const MODES = ["play", "speak", "learn", "sing", "bestiary", "beatbox"] as const;
 /** with `--plugin` and `--url` of the UI harness: the window sizes and modes the plugin has */
 const PLUGIN_VIEWPORTS: { w: number; h: number }[] = [
   { w: 1120, h: 800 }, // LAYOUT_MIN in crates/chimera-plugin/src/bridge.rs: a smaller window is this, zoomed out
@@ -474,6 +474,11 @@ async function main() {
         // the gestural score with a phrase in it, mid-utterance
         await page.getByRole("button", { name: /^Speak$/ }).click();
         await check("speak (running), speaking", 900);
+      }
+      if (m === "learn") {
+        // a consonant: the head takes its posture, every organ named, the sample sounding
+        await page.getByRole("button", { name: "θ", exact: true }).click();
+        await check("learn (running), a phoneme", 900);
       }
       if (m === "bestiary") {
         // each creature has its own names and parameters

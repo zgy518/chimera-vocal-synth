@@ -11,7 +11,7 @@ import { singNoteOn, singNoteOff, stopSinging } from "./singing.ts";
 import { stopSpeaking } from "./speech.ts";
 import { connectMidi, disconnectMidi, type MidiStatus } from "./midi.ts";
 
-export type Mode = "play" | "speak" | "sing" | "bestiary" | "beatbox";
+export type Mode = "play" | "speak" | "sing" | "learn" | "bestiary" | "beatbox";
 
 export interface BeatState {
   steps: (BeatStep | null)[];
@@ -33,6 +33,8 @@ export interface ViewOptions {
   calipers: boolean;
   /** the face screen shows the head in 3D (turn it with the pointer; no handles) */
   threeD: boolean;
+  /** label every articulator on the 2D head at once (Learn mode turns this on) */
+  organs: boolean;
 }
 
 interface State {
@@ -153,6 +155,8 @@ let session = 0;
  */
 let whisperInPlay = false;
 let poseBeforeBeat: { artic: HumanArtic; tipFree: boolean } | null = null;
+/** the pose and organ-label setting Learn borrowed, restored when it is left */
+let poseBeforeLearn: { artic: HumanArtic; tipFree: boolean; organs: boolean } | null = null;
 
 const FIRST_BEAT = BEAT_PRESETS[0];
 
@@ -172,7 +176,7 @@ export const useStore = create<State>((set, get) => ({
   volume: 0.8,
   hold: false,
   heldNotes: [],
-  view: { pressure: true, particles: true, grid: false, calipers: true, threeD: false },
+  view: { pressure: true, particles: true, grid: false, calipers: true, threeD: false, organs: false },
   // the app opens on Sing: hearing a song is the quickest way in (the plugin opens there too)
   mode: "sing",
   setMode: (m) => {
@@ -196,8 +200,8 @@ export const useStore = create<State>((set, get) => ({
       whisperInPlay = false;
       get().setSource({ voiced: false });
     }
-    // speech belongs to Speak: under a creature the human clock stops and it would resume later
-    if (prev === "speak" || m === "bestiary") stopSpeaking();
+    // speech belongs to Speak and Learn: under a creature the human clock stops and it would resume later
+    if (prev === "speak" || prev === "learn" || m === "bestiary") stopSpeaking();
     if ((prev === "bestiary") !== (m === "bestiary")) {
       // a sustain belongs to the voice it was started on
       set({ hold: false });
@@ -210,9 +214,23 @@ export const useStore = create<State>((set, get) => ({
       if (poseBeforeBeat) get().setArtic(poseBeforeBeat.artic, poseBeforeBeat.tipFree);
       poseBeforeBeat = null;
     }
+    if (prev === "learn") {
+      // Learn borrowed the posture and turned the labels on; give both back
+      if (poseBeforeLearn) {
+        get().setArtic(poseBeforeLearn.artic, poseBeforeLearn.tipFree);
+        const organs = poseBeforeLearn.organs;
+        set((s) => ({ view: { ...s.view, organs } }));
+        poseBeforeLearn = null;
+      }
+    }
     if (prev === "sing") stopSinging();
-    // speech and song breathe by themselves: a held breath would drone under them
-    if (m === "speak" || m === "sing") set({ hold: false });
+    // speech, song and Learn's samples breathe by themselves: a held breath would drone under them
+    if (m === "speak" || m === "sing" || m === "learn") set({ hold: false });
+    if (m === "learn") {
+      // remember what to give back, then name every organ on the head
+      poseBeforeLearn = { artic: get().artic, tipFree: get().tipFree, organs: get().view.organs };
+      set((s) => ({ view: { ...s.view, organs: true } }));
+    }
     if (m === "beatbox") {
       // a beatboxer waits with the jaw nearly closed; the sounds bring their own breath
       set({ hold: false });
@@ -328,7 +346,7 @@ export const useStore = create<State>((set, get) => ({
     if (get().mode === "sing") stopSinging();
     const f0 = defaultF0(b);
     // nor does speech carry over (and the new voice's clock starts again from zero)
-    if (get().mode === "speak") stopSpeaking();
+    if (get().mode === "speak" || get().mode === "learn") stopSpeaking();
     set((s) => ({ body: b, source: { ...s.source, f0 } }));
     engine.setBody(b);
   },

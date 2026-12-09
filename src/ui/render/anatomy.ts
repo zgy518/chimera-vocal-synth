@@ -57,6 +57,8 @@ export interface ViewFlags {
   particles: boolean;
   grid: boolean;
   calipers: boolean;
+  /** label every articulator at once (Learn mode), not only the one under the pointer */
+  organs?: boolean;
 }
 
 interface Particle {
@@ -326,7 +328,7 @@ export class AnatomyRenderer {
 
     if (tele) this.drawTurbulence(ctx, model, f, tele);
     if (view.calipers) this.drawCalipers(ctx, f);
-    if (opts.showHandles !== false) this.drawHandles(ctx, model, f, a, opts.hover, opts.drag);
+    if (opts.showHandles !== false) this.drawHandles(ctx, model, f, a, opts.hover, opts.drag, !!view.organs);
     this.drawReadouts(ctx, opts.formants, opts.info, opts.slots);
   }
 
@@ -462,16 +464,31 @@ export class AnatomyRenderer {
     label(ctx, ma <= 0.0005 ? "CLOSED" : `${ma.toFixed(2)} CM²`, lx, ly, { size: 11, color: V.white, ls: 0.12, align: atLips ? "right" : "left" });
   }
 
-  private drawHandles(ctx: CanvasRenderingContext2D, model: VoiceModel, f: HumanFrame, a: HumanArtic, hover: HandleId | null, drag: HandleId | null): void {
+  private drawHandles(ctx: CanvasRenderingContext2D, model: VoiceModel, f: HumanFrame, a: HumanArtic, hover: HandleId | null, drag: HandleId | null, organs = false): void {
     const colour: Record<HandleId, string> = { tongue: V.green, jaw: V.red, lips: V.pink, velum: V.white, tip: V.blueMid, larynx: V.blueMid };
     const size: Record<HandleId, number> = { tongue: 8, jaw: 7, lips: 7, velum: 6, tip: 5, larynx: 5 };
-    for (const h of this.handles(model, f, a)) {
+    const handles = this.handles(model, f, a);
+    // Learn: a fixed legend in the upper-left names every organ, with a thin leader to each handle.
+    // It is laid out in a column, so the labels can't overlap each other or run off the canvas.
+    if (organs) {
+      const x = 12;
+      let y = 16;
+      for (const h of handles) {
+        const hx = this.X(h.pos), hy = this.Y(h.pos);
+        seg(ctx, x + 5, y - 4, hx, hy, colour[h.id], 0.8, { alpha: 0.24 });
+        dot(ctx, x + 2, y - 4, 2, colour[h.id], 0.9);
+        label(ctx, h.label.toUpperCase(), x + 9, y, { size: 12, color: colour[h.id], ls: 0.12, align: "left" });
+        y += 17;
+      }
+    }
+    for (const h of handles) {
       const x = this.X(h.pos), y = this.Y(h.pos);
       const active = h.id === drag || h.id === hover;
       handle(ctx, x, y, colour[h.id], size[h.id] + (active ? 2 : 0), active ? 1 : 0.9);
       if (active) {
         ring(ctx, x, y, 28, colour[h.id], 1, { alpha: 0.75 });
-        label(ctx, h.label.toUpperCase(), x + 32, y - 18, { size: 12, color: colour[h.id], ls: 0.18 });
+        // the legend already names it; only the moving bubble needs to (when the legend is off)
+        if (!organs) label(ctx, h.label.toUpperCase(), x + 32, y - 18, { size: 12, color: colour[h.id], ls: 0.18 });
       }
     }
   }

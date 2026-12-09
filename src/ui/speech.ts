@@ -124,6 +124,15 @@ export function speakingNow(): boolean {
   return t - p.offset < p.plan.end;
 }
 
+/** The planned segment sounding now (its IPA), or null between segments and once it is over/stopped. */
+export function soundingIpa(): string | null {
+  const p = current;
+  const t = engine.voiceClock();
+  if (!p || p.offset === null || t === null || p.id === cutId) return null;
+  const pt = t - p.offset;
+  return p.plan.segments.find((s) => pt >= s.t0 && pt < s.t1)?.ipa ?? null;
+}
+
 /** The word being spoken now (null between words and once the speech is over or stopped). */
 export function spokenWordNow(): { key: string; text: string } | null {
   const p = current;

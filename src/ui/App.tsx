@@ -13,6 +13,7 @@ import { ActionBar, PrimaryButton } from "./components/ActionBar.tsx";
 import { Segmented, Toggle } from "./components/Controls.tsx";
 import { Chip, Screen } from "./components/Screen.tsx";
 import { SpeakRight, speechInfo, speechSlots, speechWords } from "./components/SpeakPanel.tsx";
+import { LearnRight } from "./components/LearnPanel.tsx";
 import { BestiaryRight } from "./components/BestiaryPanel.tsx";
 import { CreatureView } from "./components/CreatureView.tsx";
 import { BeatboxRight, BeatOverlay, beatInfo, beatSlots } from "./components/BeatboxPanel.tsx";
@@ -71,6 +72,7 @@ function TopBar() {
             : [
                 { value: "play", label: "Play" },
                 { value: "speak", label: "Speak" },
+                { value: "learn", label: "Learn" },
                 { value: "sing", label: "Sing" },
                 { value: "bestiary", label: "Bestiary" },
                 { value: "beatbox", label: "Beatbox" },
@@ -113,9 +115,11 @@ function ViewToggles() {
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const bestiary = useStore((s) => s.mode === "bestiary");
+  const learn = useStore((s) => s.mode === "learn");
   return (
     <div className="view-toggles">
-      {!bestiary && <Toggle label="3D" checked={view.threeD} onChange={(v) => setView({ threeD: v })} />}
+      {!bestiary && !learn && <Toggle label="3D" checked={view.threeD} onChange={(v) => setView({ threeD: v })} />}
+      {!bestiary && <Toggle label="Organ names" checked={view.organs} onChange={(v) => setView({ organs: v })} />}
       <Toggle label="Sound pressure" checked={view.pressure} onChange={(v) => setView({ pressure: v })} />
       {!bestiary && <Toggle label="Airflow" checked={view.particles} onChange={(v) => setView({ particles: v })} />}
       <Toggle label={bestiary ? "Labels" : "Measurements"} checked={view.calipers} onChange={(v) => setView({ calipers: v })} />
@@ -150,11 +154,12 @@ function LeftScreen() {
   const mode = useStore((s) => s.mode);
   const threeD = useStore((s) => s.view.threeD);
   const bestiary = mode === "bestiary";
-  const Face = threeD ? AnatomyView3D : AnatomyView;
+  // Learn names the organs, which only the 2D cutaway draws: keep the head 2D there
+  const Face = threeD && mode !== "learn" ? AnatomyView3D : AnatomyView;
   return (
     <Screen className="left" focus lead={bestiary ? undefined : <BodyControl />} label={bestiary ? "Live creature airway" : "Live vocal tract"} tools={<ViewToggles />}>
       <Suspense fallback={null}>
-        {bestiary ? <CreatureView /> : mode === "speak" ? <Face slots={speechSlots} info={speechInfo} overlay={speechWords} /> : mode === "sing" ? <Face info={singInfo} overlay={singWords} /> : mode === "beatbox" ? <Face slots={beatSlots} info={beatInfo} showFormants={false} /> : <Face />}
+        {bestiary ? <CreatureView /> : mode === "speak" ? <Face slots={speechSlots} info={speechInfo} overlay={speechWords} /> : mode === "sing" ? <Face info={singInfo} overlay={singWords} /> : mode === "learn" ? <Face info={() => []} showFormants={false} /> : mode === "beatbox" ? <Face slots={beatSlots} info={beatInfo} showFormants={false} /> : <Face />}
       </Suspense>
       {mode === "beatbox" && <BeatOverlay />}
     </Screen>
@@ -222,7 +227,7 @@ function Wall() {
       <TopBar />
       <main className={`wall wall-${mode}`}>
         <LeftScreen />
-        {mode === "play" ? <PlayRight /> : mode === "speak" ? <SpeakRight /> : mode === "sing" ? <SingRight /> : mode === "beatbox" ? <BeatboxRight /> : <BestiaryRight />}
+        {mode === "play" ? <PlayRight /> : mode === "speak" ? <SpeakRight /> : mode === "sing" ? <SingRight /> : mode === "learn" ? <LearnRight /> : mode === "beatbox" ? <BeatboxRight /> : <BestiaryRight />}
       </main>
       {inPlugin && <ResizeGrip />}
     </div>
