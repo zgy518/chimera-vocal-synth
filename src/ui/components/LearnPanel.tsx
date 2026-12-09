@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store.ts";
 import { speakPhrases, stopSpeaking, speakingNow, soundingIpa } from "../speech.ts";
 import { tokenizeIpa, type BodyMix } from "../../wasm/engine.ts";
-import { CONSONANTS_LEARN, VOWELS_LEARN, consonantPosture, fullPosture, vowelPosture, type LearnPhoneme } from "../phonemes.ts";
+import { CONSONANTS_LEARN, VOWELS_LEARN, consonantPosture, fullPosture, vowelFormants, vowelPosture, type LearnPhoneme } from "../phonemes.ts";
+import { analyze, playClip, recordClip, scoreVowel, type Measurement } from "../../audio/pronunciation.ts";
 import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { Slider } from "./Controls.tsx";
 import { Chip, Screen } from "./Screen.tsx";
@@ -40,6 +41,24 @@ function PhonemeGrid(props: { list: LearnPhoneme[]; selected: LearnPhoneme; now:
   );
 }
 
+/** "F1 320 · F2 2400 Hz", with the target in brackets when there is one. */
+function formantLine(m: Measurement, target: number[] | null): string {
+  const f1 = Math.round(m.formants[0]);
+  const f2 = Math.round(m.formants[1]);
+  return target ? `F1 ${f1} · F2 ${f2} Hz (target ${Math.round(target[0])} · ${Math.round(target[1])})` : `F1 ${f1} · F2 ${f2} Hz`;
+}
+
+const scoreClass = (score: number): string => (score >= 80 ? "" : score >= 50 ? "ok" : "low");
+
+/** The line under the score: the measured formants, or why there's no score yet. */
+function detailText(result: { score: number | null; measure: Measurement }, kind: "vowel" | "consonant", target: number[] | null): string {
+  if (result.score !== null) return formantLine(result.measure, target);
+  if (kind === "consonant") return formantLine(result.measure, null);
+  return result.measure.voiced
+    ? "Couldn't measure the vowel's formants — hold a steady vowel a little longer."
+    : "No voiced sound detected — say it longer and louder.";
+}
+
 /**
  * Learn mode's right column: pick an English phoneme to see the tongue, lips and jaw take its
  * posture on the head, and hear it slowly (the head above is driven by the engine, so the movement
@@ -51,6 +70,10 @@ export function LearnRight() {
   const [selected, setSelected] = useState<LearnPhoneme>(VOWELS_LEARN[0]);
   const [now, setNow] = useState<string | null>(null);
   const speaking = useSpeaking();
+  const [recState, setRecState] = useState<"idle" | "recording" | "analyzing">("idle");
+  const [clip, setClip] = useState<AudioBuffer | null>(null);
+  const [result, setResult] = useState<{ score: number | null; measure: Measurement } | null>(null);
+  const [recError, setRecError] = useState<string | null>(null);
 
   // show the chosen sound's posture at once; tipFree=false so an explicit tongue-tip target is drawn
   const applyPosture = (p: LearnPhoneme, b: BodyMix, r: number) => {
@@ -94,6 +117,30 @@ export function LearnRight() {
     sayRef.current(selectedRef.current);
   };
 
+  // record the learner saying the selected sound, then measure it (vowels scored against the target)
+  const record = async () => {
+    if (recState !== "idle") return;
+    setRecError(null);
+    setResult(null);
+    setRecState("recording");
+    stopSpeaking();
+    const target = selectedRef.current;
+    try {
+      const buffer = await recordClip(2500);
+      setClip(buffer);
+      setRecState("analyzing");
+      const measure = analyze(buffer);
+      const tf = target.kind === "vowel" ? vowelFormants(target, useStore.getState().body) : null;
+      const measurable = !!tf && measure.formants[0] > 0 && measure.formants[1] > 0;
+      setResult({ score: measurable ? scoreVowel(tf, measure.formants) : null, measure });
+    } catch (e) {
+      setRecError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRecState("idle");
+    }
+  };
+  const targetFormants = selected.kind === "vowel" ? vowelFormants(selected, body) : null;
+
   return (
     <div className="right right-learn">
       <ActionBar label="Learn" onSpace={press}>
@@ -108,7 +155,7 @@ export function LearnRight() {
       <Screen className="s-learn-cons" title="Consonants" sub="辅音">
         <PhonemeGrid list={CONSONANTS_LEARN} selected={selected} now={selected.kind === "consonant" ? now : null} onPick={say} />
       </Screen>
-      <Screen watch className="s-learn-hint" title="Selected" sub="所选音">
+      <Screen className="s-learn-hint" title="Selected" sub="所选音">
         <div className="learn-hint">
           <div className="learn-head">
             <span className="learn-ipa" lang="en">{selected.ipa}</span>
@@ -117,6 +164,33 @@ export function LearnRight() {
           <p className="learn-zh" lang="zh-Hans">
             {selected.zh}
           </p>
+          <div className="learn-rec">
+            <Chip on={recState === "recording"} toggle={false} onClick={() => void record()} disabled={recState !== "idle"}>
+              {recState === "recording" ? "Recording…" : recState === "analyzing" ? "Analysing…" : "Record"}
+            </Chip>
+            {clip && (
+              <Chip toggle={false} onClick={() => playClip(clip)}>
+                Play mine
+              </Chip>
+            )}
+          </div>
+          {result && (
+            <div className="learn-score">
+              {result.score !== null && (
+                <span className={`score-num ${scoreClass(result.score)}`}>
+                  {result.score}
+                  <span className="score-max">/100</span>
+                </span>
+              )}
+              <span className="score-detail">{detailText(result, selected.kind, targetFormants)}</span>
+              {selected.kind === "consonant" && <span className="learn-note">元音才做共振峰打分；辅音请对照左侧口型与回放来练。</span>}
+            </div>
+          )}
+          {recError && (
+            <p className="learn-err" role="alert">
+              {recError}
+            </p>
+          )}
         </div>
       </Screen>
     </div>

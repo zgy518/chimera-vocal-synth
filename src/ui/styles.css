@@ -2218,6 +2218,61 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text);
 }
 
+.learn-rec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.learn-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.score-num {
+  font-size: 22px;
+  line-height: 1;
+  color: var(--green);
+  text-shadow: 0 0 5px rgba(91, 227, 129, 0.5);
+}
+
+.score-num.ok {
+  color: #e8b04b;
+  text-shadow: 0 0 5px rgba(232, 176, 75, 0.45);
+}
+
+.score-num.low {
+  color: #e0605a;
+  text-shadow: 0 0 5px rgba(224, 96, 90, 0.45);
+}
+
+.score-max {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.score-detail {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.learn-note {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.learn-err {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #e0605a;
+}
+
 @media (max-width: 1100px) {
   .right-learn {
     grid-template-rows: none;

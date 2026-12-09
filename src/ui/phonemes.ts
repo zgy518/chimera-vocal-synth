@@ -176,3 +176,21 @@ export function fullPosture(partial: Partial<HumanArtic>): HumanArtic {
   const tip = restTip(jaw, tbX, tbY);
   return { ...NEUTRAL, ttX: tip.x, ttY: tip.y, ...partial };
 }
+
+/** The calibrated vowel's [F1, F2] formants, blended across the body's weights. */
+export function vowelFormants(p: LearnPhoneme, body: BodyMix): number[] | null {
+  const key = p.target ?? p.ipa;
+  let f1 = 0;
+  let f2 = 0;
+  let ws = 0;
+  for (const [name, w] of bodyWeights(body)) {
+    if (w <= 0) continue;
+    const f = VOWEL_TARGETS[name]?.[key]?.formants;
+    if (f && f.length >= 2) {
+      f1 += w * f[0];
+      f2 += w * f[1];
+      ws += w;
+    }
+  }
+  return ws > 0 ? [f1 / ws, f2 / ws] : null;
+}
