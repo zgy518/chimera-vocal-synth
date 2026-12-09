@@ -191,41 +191,43 @@ function LeftScreen() {
 
 /** Play's main button: breathe (the voice sounds while it's on), and Whisper beside it. */
 function PlayActions() {
+  const t = useT();
   const hold = useStore((s) => s.hold);
   const toggleBreath = useStore((s) => s.toggleBreath);
   const voiced = useStore((s) => s.source.voiced);
   const setSource = useStore((s) => s.setSource);
   return (
-    <ActionBar label="Voice" onSpace={() => void toggleBreath()}>
-      <PrimaryButton label="Breathe" icon="breath" playing={hold} onClick={() => void toggleBreath()} />
+    <ActionBar label={t("Voice", "嗓音")} onSpace={() => void toggleBreath()}>
+      <PrimaryButton label={t("Breathe", "呼吸")} icon="breath" playing={hold} onClick={() => void toggleBreath()} />
       <Chip on={!voiced} onClick={() => setSource({ voiced: !voiced })}>
-        Whisper
+        {t("Whisper", "气声")}
       </Chip>
     </ActionBar>
   );
 }
 
 function PlayRight() {
+  const t = useT();
   const f0 = useStore((s) => s.source.f0);
   return (
     <div className="right right-play">
       <PlayActions />
-      <Screen watch className="s-tube" title="Tube" sub="Glottis to lips">
+      <Screen watch className="s-tube" title={t("Tube", "声道")} sub={t("Glottis to lips", "声门到双唇")}>
         <TubeView />
       </Screen>
-      <Screen watch className="s-folds" title="Vocal folds" sub="Slowed 100×">
+      <Screen watch className="s-folds" title={t("Vocal folds", "声带")} sub={t("Slowed 100×", "慢放 100×")}>
         <Stroboscope />
       </Screen>
-      <Screen watch className="s-spec" title="Spectrum">
+      <Screen watch className="s-spec" title={t("Spectrum", "频谱")}>
         <SpectrumView />
       </Screen>
-      <Screen className="s-vowels" title="Vowels" sub="F1 / F2">
+      <Screen className="s-vowels" title={t("Vowels", "元音")} sub="F1 / F2">
         <VowelMap />
       </Screen>
-      <Screen className="s-voice" title="Voice">
+      <Screen className="s-voice" title={t("Voice", "嗓音")}>
         <VoiceControls />
       </Screen>
-      <Screen className="s-keys" title="Keys" sub={`${Math.round(f0)} Hz`} tools={<MidiButton />}>
+      <Screen className="s-keys" title={t("Keys", "键盘")} sub={`${Math.round(f0)} Hz`} tools={<MidiButton />}>
         <Keys />
       </Screen>
     </div>

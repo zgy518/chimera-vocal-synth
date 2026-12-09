@@ -11,6 +11,7 @@ import { Chip, Screen } from "./Screen.tsx";
 import { EncoderPages, type EncoderPage } from "./Encoder.tsx";
 import { Spectrogram } from "./Spectrogram.tsx";
 import { CreatureTubes } from "./CreatureTubes.tsx";
+import { useT } from "../i18n.ts";
 
 /** Thumbnail: the creature's outline in blue with its airway traced in amber. */
 const Thumb = memo(function Thumb({ def }: { def: CreatureDef }) {
@@ -52,6 +53,7 @@ function Gallery() {
  * the creature screen.)
  */
 function CallActions({ def }: { def: CreatureDef }) {
+  const tr = useT();
   const playCall = useStore((s) => s.playCall);
   const hold = useStore((s) => s.hold);
   const toggleBreath = useStore((s) => s.toggleBreath);
@@ -64,12 +66,12 @@ function CallActions({ def }: { def: CreatureDef }) {
   };
   const again = sounding ?? (def.calls.find((c) => c.id === last) ?? def.calls[0])?.id;
   return (
-    <ActionBar label="Calls" onSpace={() => again && press(again)}>
+    <ActionBar label={tr("Calls", "叫声")} onSpace={() => again && press(again)}>
       {def.calls.map((c) => (
         <PrimaryButton key={c.id} className="act-call" label={c.name} playing={sounding === c.id} pressed={last === c.id} title={c.hint} onClick={() => press(c.id)} />
       ))}
-      <Chip on={hold} onClick={() => void toggleBreath()} title="Keep the breath on and shape the sound with the controls">
-        Breathe
+      <Chip on={hold} onClick={() => void toggleBreath()} title={tr("Keep the breath on and shape the sound with the controls", "保持气息开启，用控制器塑造声音")}>
+        {tr("Breathe", "呼吸")}
       </Chip>
     </ActionBar>
   );
@@ -77,13 +79,14 @@ function CallActions({ def }: { def: CreatureDef }) {
 
 /** What the keys play: the held voice at the key's pitch, or one of the calls. */
 function KeysMode({ def }: { def: CreatureDef }) {
+  const tr = useT();
   const keyCall = useStore((s) => s.keyCall);
   const setKeyCall = useStore((s) => s.setKeyCall);
   return (
     <Menu
-      label="What the keys play"
+      label={tr("What the keys play", "琴键演奏什么")}
       value={keyCall ?? ""}
-      options={[{ value: "", label: "Held voice" }, ...def.calls.map((c) => ({ value: c.id, label: c.name }))]}
+      options={[{ value: "", label: tr("Held voice", "持续音") }, ...def.calls.map((c) => ({ value: c.id, label: c.name }))]}
       onChange={(id) => setKeyCall(id || null)}
     />
   );
@@ -95,6 +98,7 @@ function fmt(v: number, p: CreatureDef["params"][number]): { value: string; unit
 }
 
 function Params({ def }: { def: CreatureDef }) {
+  const tr = useT();
   const cparams = useStore((s) => s.cparams[def.id]);
   const setCParam = useStore((s) => s.setCParam);
   const live = useLiveCreature(def.id);
@@ -114,31 +118,32 @@ function Params({ def }: { def: CreatureDef }) {
     <>
       {/* a sentence, too long for the header: it wraps here instead of being cut off there */}
       {def.role && <p className="cparams-role">{def.role}</p>}
-      <EncoderPages key={def.id} label={`${def.name} controls`} pages={pages} />
+      <EncoderPages key={def.id} label={tr(`${def.name} controls`, `${def.name} 控制`)} pages={pages} />
     </>
   );
 }
 
 /** Bestiary's right column: the calls, the creatures, the waterfall, the controls, the airway, the keys. */
 export function BestiaryRight() {
+  const tr = useT();
   const creature = useStore((s) => s.creature);
   const def = creatureById(creature);
   return (
     <div className="right right-bestiary">
       {def && <CallActions def={def} />}
-      <Screen className="s-gallery" title="Creatures">
+      <Screen className="s-gallery" title={tr("Creatures", "生物")}>
         <Gallery />
       </Screen>
-      <Screen watch className="s-wf" title="Spectrogram">
+      <Screen watch className="s-wf" title={tr("Spectrogram", "声谱图")}>
         <Spectrogram />
       </Screen>
-      <Screen className="s-cparams" title="Controls">
+      <Screen className="s-cparams" title={tr("Controls", "控制")}>
         {def && <Params def={def} />}
       </Screen>
-      <Screen watch className="s-airway" title="Airway" sub="Each tube unrolled">
+      <Screen watch className="s-airway" title={tr("Airway", "气道")} sub={tr("Each tube unrolled", "各管道展开")}>
         <CreatureTubes />
       </Screen>
-      <Screen className="s-keys s-keys-compact" title="Keys" tools={<>{def && <KeysMode def={def} />}<MidiButton /></>}>
+      <Screen className="s-keys s-keys-compact" title={tr("Keys", "琴键")} tools={<>{def && <KeysMode def={def} />}<MidiButton /></>}>
         <Keys />
       </Screen>
     </div>

@@ -16,6 +16,7 @@ import type { InfoFn, SlotsFn } from "./AnatomyView.tsx";
 import { V } from "../colors.ts";
 import { engine } from "../../audio/AudioEngine.ts";
 import { inPlugin } from "../../audio/pluginBridge.ts";
+import { useT, t } from "../i18n.ts";
 
 const EXAMPLES: Record<Lang, string[]> = {
   en: ["Hello. Can you hear me?", "She sells sea shells by the sea shore.", "Every sound here is air moving through a throat.", "The quick brown fox jumps over the lazy dog."],
@@ -28,6 +29,17 @@ const PLACES = ["Bilabial", "Labiodental", "Dental", "Alveolar", "Postalveolar",
 /** short headings for the chart's narrow columns (the full names are the cells' titles) */
 const PLACE_SHORT = ["Bilab", "Labdent", "Dental", "Alveol", "Postalv", "Retrofl", "Palatal", "Velar", "Uvular", "Pharyn", "Glottal"];
 const MANNER_SHORT: Record<string, string> = { "Lateral fricative": "Lat fric", Approximant: "Approx" };
+const PLACES_ZH = ["双唇", "唇齿", "齿", "齿龈", "龈后", "卷舌", "硬腭", "软腭", "小舌", "咽", "声门"];
+const MANNER_ZH: Record<string, string> = {
+  Plosive: "塞音",
+  Nasal: "鼻音",
+  Trill: "颤音",
+  Tap: "闪音",
+  Fricative: "擦音",
+  "Lateral fricative": "边擦音",
+  Approximant: "近音",
+  Lateral: "边音",
+};
 const CHART: [string, (string | null)[][]][] = [
   ["Plosive", [["p", "b"], [null, null], [null, null], ["t", "d"], [null, null], ["ʈ", "ɖ"], ["c", "ɟ"], ["k", "g"], ["q", "ɢ"], [null, null], ["ʔ", null]]],
   ["Nasal", [[null, "m"], [null, "ɱ"], [null, null], [null, "n"], [null, null], [null, "ɳ"], [null, "ɲ"], [null, "ŋ"], [null, "ɴ"], [null, null], [null, null]]],
@@ -53,29 +65,30 @@ export const speechWords = mouthWords(spokenWordNow, V.white);
 
 export const speechSlots: SlotsFn = (_m, a, f) => {
   const sound = soundingSegment();
-  const lips = a.lipAp < 0.05 ? "Closed" : a.lipWidth < 0.55 ? "Round" : a.lipAp > 1.3 ? "Open" : "Spread";
+  const lips = a.lipAp < 0.05 ? t("Closed", "闭合") : a.lipWidth < 0.55 ? t("Round", "圆唇") : a.lipAp > 1.3 ? t("Open", "开") : t("Spread", "展唇");
   return [
-    sound ? { label: "Sound", value: sound, color: V.green, ipa: true } : { label: "Sound", value: "-", color: V.green },
-    { label: "Jaw", value: a.jaw.toFixed(1), unit: "cm", color: V.red },
-    { label: "Lips", value: lips, color: V.pink },
-    { label: "Soft palate", value: f.velumPort > 0.02 ? "Open" : "Shut", color: V.white },
+    sound ? { label: t("Sound", "声音"), value: sound, color: V.green, ipa: true } : { label: t("Sound", "声音"), value: "-", color: V.green },
+    { label: t("Jaw", "下颌"), value: a.jaw.toFixed(1), unit: "cm", color: V.red },
+    { label: t("Lips", "唇"), value: lips, color: V.pink },
+    { label: t("Soft palate", "软腭"), value: f.velumPort > 0.02 ? t("Open", "开") : t("Shut", "闭"), color: V.white },
   ];
 };
 
 /** what the voice is doing: voiced or not, where the noise is, the lungs */
 export const speechInfo: InfoFn = (m, _f, tele) => {
   if (!tele) return [];
-  const t = tele.t;
-  const out = [t.voicing > 0.3 ? `Voiced ${t.f0.toFixed(0)} Hz` : "Voiceless"];
-  if (t.noiseLevel > 1 && t.noiseNode >= 0) {
-    const s = m.branchS(t.noiseNode, t.phLen, t.orLen);
-    if (s >= 0) out.push(`Noise at ${s.toFixed(1)} cm`);
+  const tel = tele.t;
+  const out = [tel.voicing > 0.3 ? `${t("Voiced", "浊音")} ${tel.f0.toFixed(0)} Hz` : t("Voiceless", "清音")];
+  if (tel.noiseLevel > 1 && tel.noiseNode >= 0) {
+    const s = m.branchS(tel.noiseNode, tel.phLen, tel.orLen);
+    if (s >= 0) out.push(`${t("Noise at", "噪声在")} ${s.toFixed(1)} cm`);
   }
-  out.push(`Lungs ${t.pLung.toFixed(1)} cmH₂O`);
+  out.push(`${t("Lungs", "肺")} ${tel.pLung.toFixed(1)} cmH₂O`);
   return out;
 };
 
 function ConsonantChart(props: { onPad: (c: string) => void }) {
+  const tr = useT();
   const [now, setNow] = useState<string | null>(null);
   useEffect(() => {
     const id = setInterval(() => setNow(engine.latest ? soundingSegment() : null), 60);
@@ -88,8 +101,8 @@ function ConsonantChart(props: { onPad: (c: string) => void }) {
           <tr>
             <th />
             {PLACES.map((p, i) => (
-              <th key={p} scope="col" title={p} aria-label={p}>
-                {PLACE_SHORT[i]}
+              <th key={p} scope="col" title={tr(p, PLACES_ZH[i])} aria-label={tr(p, PLACES_ZH[i])}>
+                {tr(PLACE_SHORT[i], PLACES_ZH[i])}
               </th>
             ))}
           </tr>
@@ -97,14 +110,14 @@ function ConsonantChart(props: { onPad: (c: string) => void }) {
         <tbody>
           {CHART.map(([manner, cells]) => (
             <tr key={manner}>
-              <th scope="row" title={manner} aria-label={manner}>
-                {MANNER_SHORT[manner] ?? manner}
+              <th scope="row" title={tr(manner, MANNER_ZH[manner] ?? manner)} aria-label={tr(manner, MANNER_ZH[manner] ?? manner)}>
+                {tr(MANNER_SHORT[manner] ?? manner, MANNER_ZH[manner] ?? manner)}
               </th>
               {cells.map((pair, i) => (
                 <td key={i}>
                   {pair.map((sym, j) =>
                     sym ? (
-                      <button key={j} className={`ipa${sym === now ? " now" : ""}`} onClick={() => props.onPad(sym)} title={`Say it between two vowels`}>
+                      <button key={j} className={`ipa${sym === now ? " now" : ""}`} onClick={() => props.onPad(sym)} title={tr("Say it between two vowels", "在两个元音之间念")}>
                         {sym}
                       </button>
                     ) : (
@@ -139,25 +152,27 @@ function useSpeaking(): boolean {
 /** Speak mode's right column: the speak button, what to say, the gestural score, the consonant chart, the tube and folds. */
 /** In the plugin: the lines a note says, with the next one marked. */
 function Lines() {
+  const tr = useT();
   const lines = useSpeech((s) => s.lines);
   const cursor = useSpeech((s) => s.cursor);
   const setCursor = useSpeech((s) => s.setCursor);
   return (
-    <div className="syllables say-lines" role="group" aria-label="Lines. Each note says the marked one; choose another to start there.">
+    <div className="syllables say-lines" role="group" aria-label={tr("Lines. Each note says the marked one; choose another to start there.", "行。每个音符朗读标记的那一行；点另一行可从那里开始。")}>
       {lines.map((l, i) => (
-        <button key={i} className={`syl say-line${i === cursor ? " next" : ""}`} onClick={() => setCursor(i)} aria-current={i === cursor ? "step" : undefined} title={`Say from “${l}”`}>
+        <button key={i} className={`syl say-line${i === cursor ? " next" : ""}`} onClick={() => setCursor(i)} aria-current={i === cursor ? "step" : undefined} title={tr(`Say from “${l}”`, `从“${l}”读起`)}>
           {l}
         </button>
       ))}
-      {!lines.length && <span className="dim">No words: the notes say nothing.</span>}
+      {!lines.length && <span className="dim">{tr("No words: the notes say nothing.", "没有词语：音符不会发出任何声音。")}</span>}
       <Chip toggle={false} className="from-start" onClick={() => setCursor(0)} disabled={cursor === 0}>
-        From the start
+        {tr("From the start", "从头开始")}
       </Chip>
     </div>
   );
 }
 
 export function SpeakRight() {
+  const tr = useT();
   const body = useStore((s) => s.body);
   const f0 = useStore((s) => s.source.f0);
   const start = useStore((s) => s.start);
@@ -214,27 +229,27 @@ export function SpeakRight() {
 
   return (
     <div className="right right-speak">
-      <ActionBar label="Speak" onSpace={press}>
-        <PrimaryButton label="Speak" playing={speaking} busy={busy ? "Preparing…" : null} onClick={press} />
+      <ActionBar label={tr("Speak", "朗读")} onSpace={press}>
+        <PrimaryButton label={tr("Speak", "朗读")} playing={speaking} busy={busy ? tr("Preparing…", "准备中…") : null} onClick={press} />
         {/* puts an example in the box: the menu always reads Examples, since the box shows the words */}
         {!inPlugin && (
         <Menu
-          label="Examples"
+          label={tr("Examples", "示例")}
           value=""
-          options={[{ value: "", label: "Examples", disabled: true }, ...EXAMPLES[lang].map((ex) => ({ value: ex, label: ex }))]}
+          options={[{ value: "", label: tr("Examples", "示例"), disabled: true }, ...EXAMPLES[lang].map((ex) => ({ value: ex, label: ex }))]}
           onChange={(ex) => edit({ text: ex, ipa: false })}
         />
         )}
         <div className="act-slider">
-          <Slider label="Rate" value={rate} min={0.5} max={1.8} onChange={setRate} format={(v) => `${v.toFixed(2)}×`} />
+          <Slider label={tr("Rate", "语速")} value={rate} min={0.5} max={1.8} onChange={setRate} format={(v) => `${v.toFixed(2)}×`} />
         </div>
         {/* the plugin reads Latin script as English (other scripts by their own front ends) */}
         {!inPlugin && <LangPick value={lang} onChange={pickLang} off={ipa} />}
         <Chip on={ipa} onClick={() => setIpa(!ipa)}>
-          Text is IPA
+          {tr("Text is IPA", "文本是 IPA")}
         </Chip>
       </ActionBar>
-      <Screen className="s-say" label="What to say">
+      <Screen className="s-say" label={tr("What to say", "要说什么")}>
         <div className={`say${inPlugin ? " say-lined" : ""}`}>
           <div className="say-row">
             <textarea
@@ -247,8 +262,8 @@ export function SpeakRight() {
               rows={2}
               spellCheck={!ipa}
               lang={ipa ? undefined : lang}
-              aria-label={ipa ? "IPA to speak" : "Text to speak"}
-              placeholder={ipa ? "Type IPA, for example ˈhɛloʊ" : inPlugin ? "One line per note" : "Type something for the voice to say"}
+              aria-label={ipa ? tr("IPA to speak", "要朗读的 IPA") : tr("Text to speak", "要朗读的文本")}
+              placeholder={ipa ? tr("Type IPA, for example ˈhɛloʊ", "输入 IPA，例如 ˈhɛloʊ") : inPlugin ? tr("One line per note", "每行对应一个音符") : tr("Type something for the voice to say", "输入要朗读的内容")}
             />
           </div>
           <div className="say-row">
@@ -268,15 +283,15 @@ export function SpeakRight() {
           {inPlugin && <Lines />}
         </div>
       </Screen>
-      <Screen watch className="s-score" title="Gestural score">
+      <Screen watch className="s-score" title={tr("Gestural score", "手势谱")}>
         <ScoreView />
       </Screen>
       <Screen
         className="s-chart"
-        title="Consonants"
-        sub="Between two vowels"
+        title={tr("Consonants", "辅音")}
+        sub={tr("Between two vowels", "两个元音之间")}
         tools={
-          <div className="vowel-pick" role="group" aria-label="Vowel around it">
+          <div className="vowel-pick" role="group" aria-label={tr("Vowel around it", "周围的元音")}>
             {["ɑ", "i", "u", "ə"].map((v) => (
               <Chip key={v} on={vowel === v} onClick={() => setVowel(v)} className="ipa-chip">
                 {v}
@@ -287,10 +302,10 @@ export function SpeakRight() {
       >
         <ConsonantChart onPad={(c) => void pad(c)} />
       </Screen>
-      <Screen watch className="s-tube" title="Tube" sub="Glottis to lips">
+      <Screen watch className="s-tube" title={tr("Tube", "声道管")} sub={tr("Glottis to lips", "声门到唇")}>
         <TubeView />
       </Screen>
-      <Screen watch className="s-folds" title="Vocal folds" sub="Slowed 100×">
+      <Screen watch className="s-folds" title={tr("Vocal folds", "声带")} sub={tr("Slowed 100×", "慢放 100×")}>
         <Stroboscope />
       </Screen>
     </div>

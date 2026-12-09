@@ -6,6 +6,7 @@ import type { CreatureDef } from "../../wasm/types.ts";
 import { liveTelemetry, previewTelemetry } from "../creatureLive.ts";
 import { TEXT, V, SLOTS, heat, pressureLevel } from "../colors.ts";
 import { beamPts, dot, hfont, label, LABEL_MIN, labelWidth, ring, seg, wrapLabel, type Pt } from "../render/vector.ts";
+import { useT } from "../i18n.ts";
 
 type P = [number, number];
 
@@ -89,6 +90,7 @@ function fmtParam(v: number, p: CreatureDef["params"][number]): { value: string;
  * four parameters as readouts across the bottom.
  */
 export function CreatureView() {
+  const tr = useT();
   const glyph = useRef<{ peak: Record<string, number>; phase: Record<string, number> }>({ peak: {}, phase: {} });
   const ref = usePhosphor(({ ctx, w, h, dt }) => {
     const st = useStore.getState();
@@ -194,7 +196,7 @@ export function CreatureView() {
     label(ctx, fit(ctx, def.name.toUpperCase(), w - 32, compact ? 18 : 24, 0.18), 16, compact ? 30 : 34, { size: compact ? 18 : 24, color: TEXT.primary, ls: 0.18 });
     label(ctx, fit(ctx, def.latin.toUpperCase(), w - 34, 10, 0.16), 18, compact ? 48 : 54, { size: LABEL_MIN, color: TEXT.secondary, ls: 0.16 });
     blurb.forEach((line, i) => label(ctx, line, 18, blurbY + i * 15, blurbO));
-    const state = live ? (live.call ? (def.calls.find((c) => c.id === live.call)?.name ?? live.call) : live.gate > 0.05 ? "Sustaining" : "At rest") : "Not started";
+    const state = live ? (live.call ? (def.calls.find((c) => c.id === live.call)?.name ?? live.call) : live.gate > 0.05 ? tr("Sustaining", "持续发声") : tr("At rest", "静息")) : tr("Not started", "未启动");
     const pitchText = pp ? (() => { const f = fmtParam(pitch, pp); return `${f.value} ${f.unit}`.trim().toUpperCase(); })() : "";
     if (compact) {
       label(ctx, `${state.toUpperCase()}${pitchText ? "   " + pitchText : ""}`, 18, 70, { size: 11, color: V.amber, ls: 0.14 });
@@ -208,7 +210,7 @@ export function CreatureView() {
     seg(ctx, 18, by, 18 + unit * sc, by, V.blueMid, 1.2);
     seg(ctx, 18, by - 4, 18, by + 4, V.blueMid, 1.2);
     seg(ctx, 18 + unit * sc, by - 4, 18 + unit * sc, by + 4, V.blueMid, 1.2);
-    label(ctx, `${unit} CM`, 26 + unit * sc, by + 3, { size: LABEL_MIN, color: TEXT.secondary, ls: 0.14 });
+    label(ctx, tr(`${unit} CM`, `${unit} 厘米`), 26 + unit * sc, by + 3, { size: LABEL_MIN, color: TEXT.secondary, ls: 0.14 });
 
     // the first four parameters, OP-1 style, across the bottom (the encoders on the right share the colours)
     const params = def.params.slice(0, 4);
@@ -233,5 +235,5 @@ export function CreatureView() {
       else if (f.unit) label(ctx, f.unit.toUpperCase(), cx, cy + 32 + big, { size: LABEL_MIN, color, ls: 0.14 });
     });
   });
-  return <canvas ref={ref} className="creature-canvas" aria-label="Creature airway: its outline, its airways lit by sound pressure, and its sound sources" role="img" />;
+  return <canvas ref={ref} className="creature-canvas" aria-label={tr("Creature airway: its outline, its airways lit by sound pressure, and its sound sources", "生物气道：轮廓、被声压点亮的气道，以及声源")} role="img" />;
 }

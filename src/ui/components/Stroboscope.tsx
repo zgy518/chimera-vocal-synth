@@ -5,12 +5,14 @@ import { sameBody } from "../body.ts";
 import { useStore } from "../store.ts";
 import { TEXT, V } from "../colors.ts";
 import { beam, beamPts, label, LABEL_MIN, labelBlock, type Pt, ring, seg } from "../render/vector.ts";
+import { useT } from "../i18n.ts";
 
 /**
  * The vocal folds from above, as through an endoscope, replayed slowly from the phase-locked
  * glottal area trace (two cycles), with the area (white) and flow (amber) waveforms and a playhead.
  */
 export function Stroboscope() {
+  const tr = useT();
   const phase = useRef(0);
   const ref = usePhosphor(({ ctx, w, h, dt }) => {
     const st = useStore.getState();
@@ -57,15 +59,15 @@ export function Stroboscope() {
     epi.moveTo(cx - R * 0.42, cy - R * 0.62);
     epi.quadraticCurveTo(cx, cy - R * 0.98, cx + R * 0.42, cy - R * 0.62);
     beam(ctx, epi, V.blueMid, 1.2);
-    label(ctx, "FRONT", cx, cy - R - 8, { size: LABEL_MIN, color: TEXT.secondary, align: "center", ls: 0.18 });
+    label(ctx, tr("FRONT", "前"), cx, cy - R - 8, { size: LABEL_MIN, color: TEXT.secondary, align: "center", ls: 0.18 });
 
     // waveforms
     const tx0 = cx + R + 22, tx1 = w - 12;
     if (tx1 - tx0 < 40) return;
     const bandH = Math.max(12, (h - 52) / 2);
     const yA0 = 16, yA1 = yA0 + bandH, yF0 = yA1 + 18, yF1 = yF0 + bandH;
-    label(ctx, "AREA", tx1, yA0 - 4, { size: LABEL_MIN, color: TEXT.secondary, align: "right", ls: 0.18 });
-    label(ctx, "FLOW", tx1, yF0 - 4, { size: LABEL_MIN, color: TEXT.secondary, align: "right", ls: 0.18 });
+    label(ctx, tr("AREA", "面积"), tx1, yA0 - 4, { size: LABEL_MIN, color: TEXT.secondary, align: "right", ls: 0.18 });
+    label(ctx, tr("FLOW", "气流"), tx1, yF0 - 4, { size: LABEL_MIN, color: TEXT.secondary, align: "right", ls: 0.18 });
     seg(ctx, tx0, yA1, tx1, yA1, V.frame, 1);
     seg(ctx, tx0, yF1, tx1, yF1, V.frame, 1);
     if (area && flow && n > 1) {
@@ -85,12 +87,13 @@ export function Stroboscope() {
       seg(ctx, px, yA0, px, yF1, V.white, 1, { alpha: 0.55, dash: [2, 3] });
       let opened = 0;
       for (let i = 0; i < n; i++) if (area[i] > minA + 0.002) opened++;
-      label(ctx, `OPEN ${Math.round((opened / n) * 100)}%`, tx0, h - 4, { size: LABEL_MIN, color: TEXT.secondary, ls: 0.16 });
+      const pct = Math.round((opened / n) * 100);
+      label(ctx, tr(`OPEN ${pct}%`, `开 ${pct}%`), tx0, h - 4, { size: LABEL_MIN, color: TEXT.secondary, ls: 0.16 });
       label(ctx, `${(a * 100).toFixed(1)} MM²`, tx1, h - 4, { size: LABEL_MIN, color: TEXT.secondary, align: "right", ls: 0.12 });
     } else {
       // in the area band, clear of the FLOW label below it
-      labelBlock(ctx, "MAKE A SOUND TO SEE THEM VIBRATE", tx0, (yA0 + yA1) / 2, tx1 - tx0, { size: LABEL_MIN, color: TEXT.secondary, ls: 0.16 });
+      labelBlock(ctx, tr("MAKE A SOUND TO SEE THEM VIBRATE", "发个声音，看看它们如何振动"), tx0, (yA0 + yA1) / 2, tx1 - tx0, { size: LABEL_MIN, color: TEXT.secondary, ls: 0.16 });
     }
   });
-  return <canvas ref={ref} className="instrument-canvas" aria-label="Vocal folds seen from above, replayed slowly, with the glottal area and flow" role="img" />;
+  return <canvas ref={ref} className="instrument-canvas" aria-label={tr("Vocal folds seen from above, replayed slowly, with the glottal area and flow", "俯视的声带，慢速回放，带声门面积与气流")} role="img" />;
 }

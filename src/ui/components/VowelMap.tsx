@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { usePhosphor } from "../usePhosphor.ts";
+import { useT } from "../i18n.ts";
 import { engine } from "../../audio/AudioEngine.ts";
 import { currentRevision } from "../../audio/pluginBridge.ts";
 import { useStore } from "../store.ts";
@@ -16,6 +17,7 @@ import { nearestVowel } from "./AnatomyView.tsx";
  * articulation between them; the green ring is the live tract's measured (F1, F2), with a trail.
  */
 export function VowelMap() {
+  const tr = useT();
   const model = useModel();
   const dragging = useRef<number | null>(null);
   const range = () => {
@@ -102,9 +104,9 @@ export function VowelMap() {
       }}
       onPointerUp={() => (dragging.current = null)}
       onPointerCancel={() => (dragging.current = null)}
-      aria-label="Vowel map. Drag to morph between vowels."
+      aria-label={tr("Vowel map. Drag to morph between vowels.", "元音图。拖动可在元音之间变换。")}
       role="slider"
-      aria-valuetext="vowel position"
+      aria-valuetext={tr("vowel position", "元音位置")}
     />
   );
 }

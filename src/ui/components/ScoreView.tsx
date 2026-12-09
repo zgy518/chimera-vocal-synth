@@ -5,6 +5,7 @@ import { currentPlan, onPlan, type SpokenPlan } from "../speech.ts";
 import { activation, type Gesture } from "../../wasm/engine.ts";
 import { core, mix, TEXT, V } from "../colors.ts";
 import { beam, beamPts, blockLineH, label, LABEL_MIN, labelBlock, type LabelOpts, labelWidth, type Pt, seg, wrapLabel } from "../render/vector.ts";
+import { useT } from "../i18n.ts";
 
 /** rows of the score, coloured like the articulators on the face (lips pink, tongue green, soft palate white, glottis amber) */
 const ROWS: { name: string; keys: string[]; color: string }[] = [
@@ -14,6 +15,7 @@ const ROWS: { name: string; keys: string[]; color: string }[] = [
   { name: "Soft palate", keys: ["velum"], color: V.white },
   { name: "Glottis", keys: ["abduction", "closure"], color: V.amber },
 ];
+const ROW_ZH: Record<string, string> = { Lips: "唇", "Tongue tip": "舌尖", "Tongue body": "舌体", "Soft palate": "软腭", Glottis: "声门" };
 
 /**
  * the score's text: medium weight in a light tint of each row's colour. Thin strokes in the line
@@ -40,6 +42,7 @@ export function planNow(sp: SpokenPlan | null): number {
 
 /** Gestural score of the current utterance (Articulatory Phonology), with a live playhead. */
 export function ScoreView() {
+  const tr = useT();
   const planRef = useRef<SpokenPlan | null>(currentPlan());
   useEffect(() => onPlan((p) => (planRef.current = p)), []);
   const ref = usePhosphor(({ ctx, w, h }) => {
@@ -48,12 +51,12 @@ export function ScoreView() {
     const left = 14 + Math.max(...ROWS.map((r) => labelWidth(ctx, r.name.toUpperCase(), NAME))) + 14;
     const right = w - 14, top = 18, bottom = h - 26;
     const rowH = (bottom - top) / (ROWS.length + 1);
-    ROWS.forEach((r, i) => label(ctx, r.name.toUpperCase(), 14, top + rowH * (i + 0.62), { ...NAME, color: core(r.color) }));
-    label(ctx, "PITCH", 14, top + rowH * (ROWS.length + 0.62), { ...NAME, color: core(V.amber) });
+    ROWS.forEach((r, i) => label(ctx, tr(r.name.toUpperCase(), ROW_ZH[r.name] ?? r.name), 14, top + rowH * (i + 0.62), { ...NAME, color: core(r.color) }));
+    label(ctx, tr("PITCH", "音高"), 14, top + rowH * (ROWS.length + 0.62), { ...NAME, color: core(V.amber) });
     for (let i = 1; i <= ROWS.length + 1; i++) seg(ctx, left, top + rowH * i, right, top + rowH * i, V.frame, 1);
     if (!sp) {
       // on black over the rules, wrapped to the score's width
-      const msg = "SPEAK SOMETHING TO SEE ITS GESTURES: WHICH ARTICULATOR MOVES, WHEN, AND HOW THEY OVERLAP.";
+      const msg = tr("SPEAK SOMETHING TO SEE ITS GESTURES: WHICH ARTICULATOR MOVES, WHEN, AND HOW THEY OVERLAP.", "说点什么，看看它的手势：哪个发音器官在动、何时动、如何重叠。");
       const cy = (top + bottom) / 2;
       const bh = wrapLabel(ctx, msg, right - left - 16, { size: LABEL_MIN, ls: 0.12 }).length * blockLineH(10) + 8;
       ctx.fillStyle = "#000";
@@ -84,7 +87,7 @@ export function ScoreView() {
       p.lineTo(xb, yt);
       p.lineTo(x1, yb);
       beam(ctx, p, ROWS[r].color, act > 0.05 ? 1.5 : 1.1, { alpha: act > 0.05 ? 0.6 + 0.4 * act : isVowel ? 0.42 : 0.75, hot: act > 0.5 });
-      const lbl = g.label === "aspiration" || g.label === "voiceless" ? "OPEN" : g.label === "velum" ? "LOWERED" : g.label;
+      const lbl = g.label === "aspiration" || g.label === "voiceless" ? tr("OPEN", "张开") : g.label === "velum" ? tr("LOWERED", "降下") : g.label;
       // only inside its own trapezoid (a wider label ran over the sides and its neighbours)
       if (lbl && labelWidth(ctx, lbl, GESTURE) <= x1 - x0 - 6) {
         label(ctx, lbl, (xa + xb) / 2, yb - 4, { ...GESTURE, color: isVowel && act < 0.05 ? mix(core(ROWS[r].color), "#000000", 0.25) : core(ROWS[r].color) });
@@ -123,5 +126,5 @@ export function ScoreView() {
       label(ctx, `${Math.max(0, now).toFixed(2)} S`, x + 8, top - 4, { size: LABEL_MIN, color: mix(V.white, "#000000", 0.2), ls: 0.12 });
     }
   });
-  return <canvas ref={ref} className="score-canvas" aria-label="Gestural score of the current utterance: which articulator moves, when, and how they overlap" role="img" />;
+  return <canvas ref={ref} className="score-canvas" aria-label={tr("Gestural score of the current utterance: which articulator moves, when, and how they overlap", "当前语句的手势谱：哪个发音器官在动、何时动、如何重叠")} role="img" />;
 }

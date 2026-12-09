@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { useStore } from "../store.ts";
+import { useT } from "../i18n.ts";
 import { bodyLabel, PRESETS, sameBody, type BodyMix } from "../body.ts";
 
 const W = 64, H = 32, P = 4;
@@ -27,6 +28,7 @@ const Y = (v: number) => P + v * (H - 2 * P);
  * does); the arrow keys move it a step at a time (left/right toward male/female, down toward child).
  */
 export function BodyPad() {
+  const tr = useT();
   const body = useStore((s) => s.body);
   const previewBody = useStore((s) => s.previewBody);
   const setBody = useStore((s) => s.setBody);
@@ -60,12 +62,12 @@ export function BodyPad() {
       className="body-pad"
       role="slider"
       tabIndex={0}
-      aria-label="Body between male, female and child"
+      aria-label={tr("Body between male, female and child", "身型：在男声、女声和童声之间切换")}
       aria-valuetext={bodyLabel(body)}
       aria-valuenow={Math.round(body.child * 100)}
       aria-valuemin={0}
       aria-valuemax={100}
-      title={`${bodyLabel(body)} — drag between male, female and child; arrow keys step`}
+      title={`${bodyLabel(body)} — ${tr("drag between male, female and child; arrow keys step", "在男声、女声和童声之间拖动；方向键逐级调整")}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         (e.currentTarget as Element).setPointerCapture(e.pointerId);

@@ -12,14 +12,16 @@ import { Spectrogram } from "./Spectrogram.tsx";
 import type { InfoFn, SlotsFn } from "./AnatomyView.tsx";
 import { V } from "../colors.ts";
 import { MAX_BEAT_STEPS } from "../../wasm/wire.ts";
+import { t, useT } from "../i18n.ts";
 
-const AIR: Record<Airstream, string> = {
-  pulmonic: "Breath out",
-  ejective: "Larynx piston",
-  click: "Tongue suction",
-  ingressive: "Breath in",
-  voiced: "Voice",
-};
+const AIR = (a: Airstream): string =>
+  ({
+    pulmonic: t("Breath out", "呼气"),
+    ejective: t("Larynx piston", "喉部活塞"),
+    click: t("Tongue suction", "舌吸"),
+    ingressive: t("Breath in", "吸气"),
+    voiced: t("Voice", "嗓音"),
+  })[a];
 
 const NOTE = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 const noteName = (m: number) => `${NOTE[((m % 12) + 12) % 12]}${Math.floor(m / 12) - 1}`;
@@ -42,15 +44,16 @@ export function useBeatStep(): number {
 
 /** Beatbox's readouts under the chin: the articulators a mouth drum uses */
 export const beatSlots: SlotsFn = (_m, a, f) => [
-  { label: "Jaw", value: a.jaw.toFixed(1), unit: "cm", color: V.red },
-  { label: "Lips", value: a.lipAp < 0.05 ? "Sealed" : a.lipWidth < 0.55 ? "Round" : "Open", color: V.pink },
-  { label: "Larynx", value: `${a.larynx >= 0 ? "+" : ""}${a.larynx.toFixed(1)}`, unit: "cm", color: V.green },
-  { label: "Soft palate", value: f.velumPort > 0.02 ? "Open" : "Shut", color: V.white },
+  { label: t("Jaw", "下颌"), value: a.jaw.toFixed(1), unit: "cm", color: V.red },
+  { label: t("Lips", "嘴唇"), value: a.lipAp < 0.05 ? t("Sealed", "闭合") : a.lipWidth < 0.55 ? t("Round", "圆拢") : t("Open", "张开"), color: V.pink },
+  { label: t("Larynx", "喉部"), value: `${a.larynx >= 0 ? "+" : ""}${a.larynx.toFixed(1)}`, unit: "cm", color: V.green },
+  { label: t("Soft palate", "软腭"), value: f.velumPort > 0.02 ? t("Open", "打开") : t("Shut", "关闭"), color: V.white },
 ];
 /** the big symbol owns the top right, so nothing else is written there */
 export const beatInfo: InfoFn = () => [];
 
 function Pads() {
+  const tr = useT();
   const beatHit = useStore((s) => s.beatHit);
   const [lit, setLit] = useState<string | null>(null);
   const timer = useRef(0);
@@ -91,11 +94,11 @@ function Pads() {
             }
           }}
           title={s.hint}
-          aria-label={`${s.name}: ${s.hint}. Key ${(i + 1) % 10}`}
+          aria-label={`${s.name}: ${s.hint}. ${tr("Key", "按键")} ${(i + 1) % 10}`}
         >
           <span className="pad-sym">{s.id}</span>
           <span className="pad-name">{s.name}</span>
-          <span className="pad-air">{AIR[s.airstream]}</span>
+          <span className="pad-air">{AIR(s.airstream)}</span>
           <span className="pad-key" aria-hidden="true">
             {(i + 1) % 10}
           </span>
@@ -106,11 +109,12 @@ function Pads() {
 }
 
 function Sequencer() {
+  const tr = useT();
   const beat = useStore((s) => s.beat);
   const toggle = useStore((s) => s.toggleBeatStep);
   const now = useBeatStep();
   return (
-    <div className="seq-grid" style={{ "--steps": beat.steps.length } as React.CSSProperties} role="grid" aria-label="Beat pattern: one sound per step">
+    <div className="seq-grid" style={{ "--steps": beat.steps.length } as React.CSSProperties} role="grid" aria-label={tr("Beat pattern: one sound per step", "节拍型：每一步一种声音")}>
       {BEAT_SOUNDS.map((s) => (
         <div className="seq-row" role="row" key={s.id}>
           <span className="seq-label" role="rowheader">
@@ -125,7 +129,7 @@ function Sequencer() {
                 className={`cell${on ? " on" : ""}${i === now ? " now" : ""}${i % 4 === 0 ? " downbeat" : ""}`}
                 onClick={() => toggle(i, s.id)}
                 aria-pressed={on}
-                aria-label={`${s.name}, step ${i + 1}`}
+                aria-label={`${s.name}, ${tr("step", "步")} ${i + 1}`}
               >
                 {on && s.id === "m" && st?.note !== undefined ? <span className="cell-note">{noteName(st.note)}</span> : null}
               </button>
@@ -139,6 +143,7 @@ function Sequencer() {
 
 /** Beatbox's main button: play or stop the beat; the pattern and the close-mic effect beside it. */
 function BeatActions() {
+  const tr = useT();
   const playing = useStore((s) => s.beat.playing);
   const preset = useStore((s) => s.beat.preset);
   const setPlaying = useStore((s) => s.setBeatPlaying);
@@ -150,21 +155,21 @@ function BeatActions() {
   const setMic = useStore((s) => s.setMic);
   const press = () => !following && setPlaying(!playing);
   return (
-    <ActionBar label="Beat" onSpace={press}>
-      <PrimaryButton label="Play beat" playing={playing} busy={following ? "With host" : null} title={following ? "The host's transport is running the beat" : undefined} onClick={press} />
+    <ActionBar label={tr("Beat", "节拍")} onSpace={press}>
+      <PrimaryButton label={tr("Play beat", "播放节拍")} playing={playing} busy={following ? tr("With host", "随宿主") : null} title={following ? tr("The host's transport is running the beat", "宿主走带正在运行节拍") : undefined} onClick={press} />
       <Menu
-        label="Pattern"
+        label={tr("Pattern", "节奏型")}
         value={preset ?? ""}
-        options={[...(preset ? [] : [{ value: "", label: "Your beat", disabled: true }]), ...BEAT_PRESETS.map((p) => ({ value: p.name, label: p.name }))]}
+        options={[...(preset ? [] : [{ value: "", label: tr("Your beat", "你的节拍"), disabled: true }]), ...BEAT_PRESETS.map((p) => ({ value: p.name, label: p.name }))]}
         onChange={(name) => loadPreset(name)}
       />
       {/* an effect on the sound, not the microphone: "Close mic" read as "shut the mic" */}
-      <Chip on={mic} onClick={() => setMic(!mic)} title="Close-mic effect: the bass, presence and squash of a mic held to the lips">
-        Mic FX
+      <Chip on={mic} onClick={() => setMic(!mic)} title={tr("Close-mic effect: the bass, presence and squash of a mic held to the lips", "近麦效果：话筒贴近嘴唇时的低频、临场感和压缩感")}>
+        {tr("Mic FX", "近麦效果")}
       </Chip>
       {inPlugin && (
-        <Chip on={follow} onClick={() => setFollow(!follow)} title="Run the pattern with the host's transport, at its tempo">
-          Follow
+        <Chip on={follow} onClick={() => setFollow(!follow)} title={tr("Run the pattern with the host's transport, at its tempo", "跟随宿主走带、按其速度运行节奏型")}>
+          {tr("Follow", "跟随")}
         </Chip>
       )}
     </ActionBar>
@@ -172,18 +177,19 @@ function BeatActions() {
 }
 
 function Transport() {
+  const tr = useT();
   const beat = useStore((s) => s.beat);
   const setTempo = useStore((s) => s.setBeatTempo);
   return (
     <EncoderPages
-      label="Transport"
+      label={tr("Transport", "走带")}
       columns={2}
       pages={[
         {
-          name: "Tempo",
+          name: tr("Tempo", "速度"),
           encoders: [
-            { label: "Tempo", value: beat.following ? beat.hostBpm : beat.bpm, min: 60, max: 240, step: 1, onChange: (v) => setTempo({ bpm: Math.round(v) }), format: (v) => ({ value: String(Math.round(v)), unit: "bpm" }) },
-            { label: "Swing", value: beat.swing, min: 0, max: 0.6, onChange: (v) => setTempo({ swing: v }), format: (v) => ({ value: String(Math.round(v * 100)), unit: "%" }) },
+            { label: tr("Tempo", "速度"), value: beat.following ? beat.hostBpm : beat.bpm, min: 60, max: 240, step: 1, onChange: (v) => setTempo({ bpm: Math.round(v) }), format: (v) => ({ value: String(Math.round(v)), unit: "bpm" }) },
+            { label: tr("Swing", "摇摆"), value: beat.swing, min: 0, max: 0.6, onChange: (v) => setTempo({ swing: v }), format: (v) => ({ value: String(Math.round(v * 100)), unit: "%" }) },
           ],
         },
       ]}
@@ -193,6 +199,7 @@ function Transport() {
 
 /** The pattern typed out, in the sequencer's header: edit either one. */
 function BeatText() {
+  const tr = useT();
   const steps = useStore((s) => s.beat.steps);
   const setSteps = useStore((s) => s.setBeatSteps);
   const [text, setText] = useState(() => formatBeat(steps));
@@ -202,10 +209,13 @@ function BeatText() {
   }, [steps]);
   return (
     <label className="sbn">
-      <span className="dim">Beat as text</span>
+      <span className="dim">{tr("Beat as text", "节拍文本")}</span>
       <input
         value={text}
-        title={`B kick, t hat, Pf snare, K rimshot, ^K inward, ! click, m hum (m:43 sets its note), . rest. Up to ${MAX_BEAT_STEPS} steps.`}
+        title={tr(
+          `B kick, t hat, Pf snare, K rimshot, ^K inward, ! click, m hum (m:43 sets its note), . rest. Up to ${MAX_BEAT_STEPS} steps.`,
+          `B 底鼓，t 踩镲，Pf 军鼓，K 边击，^K 吸气，! 嗒，m 哼鸣（m:43 设定音高），. 休止。最多 ${MAX_BEAT_STEPS} 步。`,
+        )}
         placeholder="B . t . | Pf . t ."
         spellCheck={false}
         onFocus={() => (editing.current = true)}
@@ -225,23 +235,24 @@ function BeatText() {
 
 /** Beatbox mode's right column: the beat button, the step sequencer (and the beat as text), the waterfall, the pads, tempo, the keys (hum bass). */
 export function BeatboxRight() {
+  const tr = useT();
   return (
     <div className="right right-beatbox">
       <BeatActions />
-      <Screen className="s-seq" title="Step sequencer" tools={<BeatText />}>
+      <Screen className="s-seq" title={tr("Step sequencer", "步进音序器")} tools={<BeatText />}>
         <Sequencer />
       </Screen>
-      <Screen watch className="s-wf" title="Spectrogram">
+      <Screen watch className="s-wf" title={tr("Spectrogram", "频谱图")}>
         <Spectrogram />
       </Screen>
-      <Screen className="s-pads" title="Pads">
+      <Screen className="s-pads" title={tr("Pads", "打击垫")}>
         <Pads />
       </Screen>
-      <Screen className="s-transport" title="Tempo">
+      <Screen className="s-transport" title={tr("Tempo", "速度")}>
         <Transport />
       </Screen>
       {/* the keys hum a bass note under the beat */}
-      <Screen className="s-keys s-keys-compact" title="Bass" tools={<MidiButton />}>
+      <Screen className="s-keys s-keys-compact" title={tr("Bass", "低音")} tools={<MidiButton />}>
         <Keys />
       </Screen>
     </div>
@@ -250,6 +261,7 @@ export function BeatboxRight() {
 
 /** The sound being made, in big outlined letters over the face, fading after each hit. */
 export function BeatOverlay() {
+  const tr = useT();
   const steps = useStore((s) => s.beat.steps);
   const playing = useStore((s) => s.beat.playing);
   const now = useBeatStep();
@@ -260,9 +272,9 @@ export function BeatOverlay() {
     <div className="beat-overlay" data-layout="overlay" aria-hidden="true" key={now}>
       <span className="beat-sym">{cell.id}</span>
       <span className="beat-name">{s?.name}</span>
-      {s && <span className="beat-air">{AIR[s.airstream]}</span>}
+      {s && <span className="beat-air">{AIR(s.airstream)}</span>}
       <span className="beat-step">
-        Step {String(now + 1).padStart(2, "0")} / {steps.length}
+        {tr(`Step ${String(now + 1).padStart(2, "0")} / ${steps.length}`, `第 ${String(now + 1).padStart(2, "0")} 步 / ${steps.length}`)}
       </span>
     </div>
   );

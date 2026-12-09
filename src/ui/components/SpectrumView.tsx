@@ -7,6 +7,7 @@ import { useModel } from "../useModel.ts";
 import { VoiceModel } from "../analysis.ts";
 import { TEXT, V } from "../colors.ts";
 import { beam, beamPts, label, LABEL_MIN, labelWidth, type Pt, seg } from "../render/vector.ts";
+import { useT } from "../i18n.ts";
 
 const FMIN = 60, FMAX = 8000;
 const RANGE = 62; // dB shown
@@ -17,6 +18,7 @@ const RANGE = 62; // dB shown
  * Pass `ring` to mark the singer's-ring band.
  */
 export function SpectrumView(props: { ring?: boolean }) {
+  const tr = useT();
   const model = useModel();
   const bins = useRef<Float32Array | null>(null);
   const ringRef = useRef(props.ring);
@@ -47,7 +49,7 @@ export function SpectrumView(props: { ring?: boolean }) {
       const p = new Path2D();
       p.rect(fx(2400), top - 6, fx(3600) - fx(2400), bot - top + 6);
       beam(ctx, p, V.white, 1, { dash: [3, 4], alpha: 0.6 });
-      label(ctx, "RING", fx(3600) + 4, top + 4, { size: LABEL_MIN, color: V.white, ls: 0.16 });
+      label(ctx, tr("RING", "歌手环"), fx(3600) + 4, top + 4, { size: LABEL_MIN, color: V.white, ls: 0.16 });
     }
 
     // the output, from the analyser: stems at the harmonics while voiced, else the whole curve
@@ -117,5 +119,5 @@ export function SpectrumView(props: { ring?: boolean }) {
       label(ctx, f0Text, x - 9, bot + 13, { size: LABEL_MIN, color: V.green, align: "right", ls: 0.12 });
     }
   });
-  return <canvas ref={ref} className="instrument-canvas" aria-label="Output spectrum: harmonics, the vocal tract's resonances and its formants" role="img" />;
+  return <canvas ref={ref} className="instrument-canvas" aria-label={tr("Output spectrum: harmonics, the vocal tract's resonances and its formants", "输出频谱：谐波、声道的共振与共振峰")} role="img" />;
 }

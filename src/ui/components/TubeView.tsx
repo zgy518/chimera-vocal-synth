@@ -6,12 +6,14 @@ import { useModel } from "../useModel.ts";
 import { VoiceModel } from "../analysis.ts";
 import { TEXT, V, heat, pressureLevel } from "../colors.ts";
 import { beam, beamPts, label, LABEL_MIN, type Pt, seg } from "../render/vector.ts";
+import { useT } from "../i18n.ts";
 
 /**
  * The simulated tube as a wireframe: one ring per section (diameter from the area function),
  * lit by acoustic pressure, with the nasal branch above the velum junction.
  */
 export function TubeView() {
+  const tr = useT();
   const model = useModel();
   const ref = usePhosphor(({ ctx, w, h }) => {
     const st = useStore.getState();
@@ -60,8 +62,8 @@ export function TubeView() {
       p.lineTo(jx + nLen, nTop + off);
       beam(ctx, p, nc, 1, { dash });
     }
-    label(ctx, "NOSE", jx + nLen + 6, nTop + 3, { size: LABEL_MIN, color: TEXT.secondary, ls: 0.16 });
-    label(ctx, open ? `VELUM OPEN ${velum.toFixed(2)} CM²` : "VELUM SHUT", jx, nTop - 12, { size: LABEL_MIN, color: TEXT.secondary, ls: 0.16, align: "center" });
+    label(ctx, tr("NOSE", "鼻"), jx + nLen + 6, nTop + 3, { size: LABEL_MIN, color: TEXT.secondary, ls: 0.16 });
+    label(ctx, open ? tr(`VELUM OPEN ${velum.toFixed(2)} CM²`, `软腭开 ${velum.toFixed(2)} CM²`) : tr("VELUM SHUT", "软腭闭合"), jx, nTop - 12, { size: LABEL_MIN, color: TEXT.secondary, ls: 0.16, align: "center" });
 
     // silhouette and rings
     const top: Pt[] = [[x0, axisY - 3], ...secs.map((q) => [q.x, axisY - q.r] as Pt), [x1, axisY - secs[secs.length - 1].r]];
@@ -78,7 +80,7 @@ export function TubeView() {
 
     // landmarks
     const f = m.frame(tele ? VoiceModel.articFromArray(tele.t.artic) : st.artic);
-    const marks: [number, string][] = [[0, "GLOTTIS"], [phLen, "VELUM"], [f.teethS, "TEETH"], [total, "LIPS"]];
+    const marks: [number, string][] = [[0, tr("GLOTTIS", "声门")], [phLen, tr("VELUM", "软腭")], [f.teethS, tr("TEETH", "齿")], [total, tr("LIPS", "唇")]];
     let lastRight = -Infinity;
     for (const [s, name] of marks) {
       const x = x0 + s * sx;
@@ -90,5 +92,5 @@ export function TubeView() {
       label(ctx, name, lx, h - 9, { size: LABEL_MIN, color: TEXT.secondary, ls: 0.16 });
     }
   });
-  return <canvas ref={ref} className="instrument-canvas" aria-label="Area function of the simulated tube, lit by sound pressure" role="img" />;
+  return <canvas ref={ref} className="instrument-canvas" aria-label={tr("Area function of the simulated tube, lit by sound pressure", "模拟声道管的面积函数，按声压点亮")} role="img" />;
 }

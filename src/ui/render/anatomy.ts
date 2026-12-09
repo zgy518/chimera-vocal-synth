@@ -18,10 +18,13 @@ import { beam, beamPts, chaikin, dot, handle, label, ring, seg, type Pt } from "
 import { buildProfile, Gaze, jawFn, VIEW, type Profile } from "./profile.ts";
 import { drawReadouts, type Slot } from "./readouts.ts";
 import { Expression } from "./expression.ts";
+import { t as tr } from "../i18n.ts";
 
 export type { Slot } from "./readouts.ts";
 
 export type HandleId = "tongue" | "tip" | "jaw" | "lips" | "velum" | "larynx";
+
+const ORGAN_ZH: Record<HandleId, string> = { tongue: "舌体", tip: "舌尖", jaw: "下颌", lips: "唇", velum: "软腭", larynx: "喉" };
 
 export interface Handle {
   id: HandleId;
@@ -478,7 +481,7 @@ export class AnatomyRenderer {
         seg(ctx, x + 5, y - 4, hx, hy, colour[h.id], 0.8, { alpha: 0.24 });
         dot(ctx, x + 2, y - 4, 2, colour[h.id], 0.9);
         // the dot and leader carry the organ's colour; the name stays in a bright text colour so it reads
-        label(ctx, h.label.toUpperCase(), x + 9, y, { size: 12, color: V.white, ls: 0.12, align: "left" });
+        label(ctx, tr(h.label.toUpperCase(), ORGAN_ZH[h.id]), x + 9, y, { size: 12, color: V.white, ls: 0.12, align: "left" });
         y += 17;
       }
     }
@@ -489,7 +492,7 @@ export class AnatomyRenderer {
       if (active) {
         ring(ctx, x, y, 28, colour[h.id], 1, { alpha: 0.75 });
         // the legend already names it; only the moving bubble needs to (when the legend is off)
-        if (!organs) label(ctx, h.label.toUpperCase(), x + 32, y - 18, { size: 12, color: colour[h.id], ls: 0.18 });
+        if (!organs) label(ctx, tr(h.label.toUpperCase(), ORGAN_ZH[h.id]), x + 32, y - 18, { size: 12, color: colour[h.id], ls: 0.18 });
       }
     }
   }

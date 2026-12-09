@@ -72,6 +72,7 @@ const clamp01 = (x: number): number => (Number.isFinite(x) ? Math.min(1, Math.ma
 
 /** The learner's vowel against the target on the F1–F2 plane (front and high towards the top-left). */
 function FormantPlot({ target, actual }: { target: number[]; actual: number[] }) {
+  const tr = useT();
   const W = 200;
   const H = 130;
   const pad = 10;
@@ -83,7 +84,7 @@ function FormantPlot({ target, actual }: { target: number[]; actual: number[] })
   const ax = px(actual[1]);
   const ay = py(actual[0]);
   return (
-    <svg className="formant-plot" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Your vowel against the target on the F1–F2 plane">
+    <svg className="formant-plot" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr("Your vowel against the target on the F1–F2 plane", "你的元音与目标在 F1–F2 平面上的对比")}>
       <rect x={pad} y={pad} width={W - 2 * pad} height={H - 2 * pad} fill="none" stroke="var(--frame)" strokeWidth={1} />
       <line x1={tx} y1={ty} x2={ax} y2={ay} stroke="var(--blue-mid)" strokeWidth={1} strokeDasharray="3 3" />
       <circle cx={tx} cy={ty} r={5} fill="none" stroke="var(--green)" strokeWidth={1.5} />
@@ -270,7 +271,7 @@ export function LearnRight() {
       <ActionBar label={t("Learn", "学习")} onSpace={press}>
         <PrimaryButton label={t("Say it", "念一遍")} stopLabel={t("Stop", "停止")} startingLabel={t("Starting…", "启动中…")} playing={speaking} onClick={press} />
         <div className="act-slider">
-          <Slider label="Speed" value={rate} min={0.5} max={1.2} onChange={setRate} format={(v) => `${v.toFixed(2)}×`} />
+          <Slider label={t("Speed", "速度")} value={rate} min={0.5} max={1.2} onChange={setRate} format={(v) => `${v.toFixed(2)}×`} />
         </div>
       </ActionBar>
       <Screen className="s-learn-vowels" title={t("Vowels", "元音")}>
