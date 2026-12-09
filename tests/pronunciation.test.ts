@@ -5,20 +5,20 @@
  * estimate land between formants (or report F2 as F1).
  */
 import { describe, expect, test } from "bun:test";
-import { analyze, analyzeConsonant, diagnoseConsonant, scoreVowel } from "../src/audio/pronunciation.ts";
+import { analyze, analyzeConsonant, diagnoseConsonant, scoreVowel, scoreWordVowel } from "../src/audio/pronunciation.ts";
 
 const SR = 16000;
 
-function synthVowel(f0: number, formants: [number, number][]): Float32Array {
+function synthVowelAt(sr: number, f0: number, formants: [number, number][]): Float32Array {
   const dur = 0.6;
-  const n = Math.floor(SR * dur);
+  const n = Math.floor(sr * dur);
   const src = new Float32Array(n);
-  const period = Math.round(SR / f0);
+  const period = Math.round(sr / f0);
   for (let i = 200; i < n; i += period) src[i] = 1; // glottal pulse train, after a short lead-in
   let sig = src;
   for (const [F, bw] of formants) {
-    const r = Math.exp((-Math.PI * bw) / SR);
-    const c = 2 * r * Math.cos((2 * Math.PI * F) / SR);
+    const r = Math.exp((-Math.PI * bw) / sr);
+    const c = 2 * r * Math.cos((2 * Math.PI * F) / sr);
     const y = new Float32Array(n);
     for (let i = 0; i < n; i++) y[i] = sig[i] + c * (i > 0 ? y[i - 1] : 0) - r * r * (i > 1 ? y[i - 2] : 0);
     sig = y;
@@ -28,6 +28,8 @@ function synthVowel(f0: number, formants: [number, number][]): Float32Array {
   if (m > 0) for (let i = 0; i < n; i++) sig[i] /= m;
   return sig;
 }
+
+const synthVowel = (f0: number, formants: [number, number][]) => synthVowelAt(SR, f0, formants);
 
 function measure(f0: number, F: [number, number, number]) {
   const samples = synthVowel(f0, [
@@ -44,6 +46,21 @@ describe("formant estimation", () => {
     const m = measure(120, [700, 1300, 2500]);
     expect(Math.abs(m.f0 - 120)).toBeLessThan(6);
     expect(m.voiced).toBe(true);
+  });
+
+  test("48 kHz keeps F1 of a close vowel (the LPC order scales with bandwidth)", () => {
+    const sr = 48000;
+    const samples = synthVowelAt(sr, 120, [
+      [342, 80],
+      [2322, 100],
+      [3000, 150],
+    ]);
+    const buffer = { sampleRate: sr, length: samples.length, numberOfChannels: 1, getChannelData: () => samples } as unknown as AudioBuffer;
+    const m = analyze(buffer);
+    expect(m.formants[0]).toBeGreaterThan(220);
+    expect(Math.abs(m.formants[0] - 342)).toBeLessThan(120);
+    expect(Math.abs(m.formants[1] - 2322)).toBeLessThan(180);
+    expect(scoreVowel([342, 2322], m.formants)).toBeGreaterThanOrEqual(70);
   });
 
   test("recovers mid formants closely (a, ɛ)", () => {
@@ -173,5 +190,47 @@ describe("consonant diagnosis", () => {
 
   test("stops have no first-pass profile", () => {
     expect(diagnoseConsonant("p", featuresOf(whiteNoise(10)))).toBeNull();
+  });
+});
+
+// ---- whole-word: the stressed vowel is found by mapping the plan's timing onto the recording
+function concat(parts: Float32Array[]): Float32Array {
+  const n = parts.reduce((s, p) => s + p.length, 0);
+  const out = new Float32Array(n);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+describe("word vowel check", () => {
+  const silence = (sec: number) => new Float32Array(Math.floor(SR * sec));
+
+  test("scores the stressed vowel at its place in a two-vowel word", () => {
+    const a = synthVowel(120, [
+      [700, 80],
+      [1300, 100],
+      [2500, 150],
+    ]);
+    const b = synthVowel(120, [
+      [320, 80],
+      [2400, 100],
+      [3000, 150],
+    ]);
+    const samples = concat([silence(0.4), a, b, silence(0.4)]);
+    const buffer = { sampleRate: SR, length: samples.length, numberOfChannels: 1, getChannelData: () => samples } as unknown as AudioBuffer;
+    const plan = { t0: 0, t1: 1 };
+    const first = scoreWordVowel(buffer, { ipa: "ɑ", t0: 0, t1: 0.5 }, plan, [700, 1300]);
+    const second = scoreWordVowel(buffer, { ipa: "i", t0: 0.5, t1: 1 }, plan, [320, 2400]);
+    expect(first.score).not.toBeNull();
+    expect(second.score).not.toBeNull();
+    expect(Math.abs(first.formants[0] - 700)).toBeLessThan(100);
+    expect(Math.abs(second.formants[1] - 2400)).toBeLessThan(180);
+    expect(first.score!).toBeGreaterThanOrEqual(80);
+    expect(second.score!).toBeGreaterThanOrEqual(60);
+    // the wrong target for the first vowel scores lower than its own
+    expect(scoreWordVowel(buffer, { ipa: "ɑ", t0: 0, t1: 0.5 }, plan, [320, 2400]).score!).toBeLessThan(first.score!);
   });
 });

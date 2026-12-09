@@ -432,6 +432,75 @@ export function diagnoseConsonant(ipa: string, x: ConsonantFeatures): ConsonantD
   return { score, checks, tips, features: x };
 }
 
+/** The stressed vowel inside a whole-word recording, measured against its calibrated target. */
+export interface WordVowelResult {
+  ipa: string;
+  /** 0..100, null when no voiced formants were found */
+  score: number | null;
+  formants: number[];
+  voiced: boolean;
+}
+
+/**
+ * Score a word's stressed vowel from one recording. The plan's segment times are mapped onto the
+ * recorded active span (the learner's own pace cancels out), and the loudest frames inside that
+ * window are measured. A whole-word grade, not a per-phoneme forced alignment: advice to try.
+ */
+export function scoreWordVowel(
+  buffer: AudioBuffer,
+  vowel: { ipa: string; t0: number; t1: number },
+  plan: { t0: number; t1: number },
+  target: number[] | null,
+): WordVowelResult {
+  const empty = (): WordVowelResult => ({ ipa: vowel.ipa, score: null, formants: [0, 0, 0], voiced: false });
+  const sr = buffer.sampleRate;
+  const mono = monoOf(buffer);
+  const n = mono.length;
+  const win = Math.min(n, Math.round(0.045 * sr));
+  if (win < 64) return empty();
+  const hop = Math.max(1, Math.round(win / 2));
+  const frames: { start: number; energy: number }[] = [];
+  let maxE = 0;
+  for (let start = 0; start + win <= n; start += hop) {
+    let e = 0;
+    for (let i = 0; i < win; i++) e += mono[start + i] * mono[start + i];
+    frames.push({ start, energy: e });
+    if (e > maxE) maxE = e;
+  }
+  if (maxE <= 1e-9) return empty();
+  const active = frames.filter((f) => f.energy >= 0.01 * maxE);
+  if (!active.length) return empty();
+  const recT0 = active[0].start / sr;
+  const recT1 = (active[active.length - 1].start + win) / sr;
+  const planDur = Math.max(1e-6, plan.t1 - plan.t0);
+  const frac0 = Math.min(1, Math.max(0, (vowel.t0 - plan.t0) / planDur));
+  const frac1 = Math.min(1, Math.max(frac0, (vowel.t1 - plan.t0) / planDur));
+  const w0 = recT0 + frac0 * (recT1 - recT0);
+  const w1 = recT0 + frac1 * (recT1 - recT0);
+  let sel = active.filter((f) => {
+    const c = (f.start + win / 2) / sr;
+    return c >= w0 && c <= w1;
+  });
+  if (!sel.length) {
+    const mid = (w0 + w1) / 2;
+    let best = active[0];
+    for (const f of active) if (Math.abs((f.start + win / 2) / sr - mid) < Math.abs((best.start + win / 2) / sr - mid)) best = f;
+    sel = [best];
+  }
+  sel = sel.slice().sort((a, b) => b.energy - a.energy).slice(0, 16);
+  let voicedFrames = 0;
+  const fs: number[][] = [[], [], []];
+  for (const fr of sel) {
+    const frame = mono.subarray(fr.start, fr.start + win);
+    if (pitch(frame, sr) > 0) voicedFrames++;
+    const fm = lpcFormants(frame, sr);
+    for (let i = 0; i < 3; i++) if (fm[i] > 0) fs[i].push(fm[i]);
+  }
+  const formants = [median(fs[0]), median(fs[1]), median(fs[2])];
+  const valid = !!target && target.length >= 2 && formants[0] > 0 && formants[1] > 0;
+  return { ipa: vowel.ipa, score: valid ? scoreVowel(target, formants) : null, formants, voiced: voicedFrames > 0 };
+}
+
 function median(xs: number[]): number {
   if (!xs.length) return 0;
   const a = xs.slice().sort((x, y) => x - y);
@@ -501,9 +570,11 @@ function periodicity(x: Float32Array, sr: number): { c: number; f0: number } {
   return { c: bestC, f0: bestLag > 0 ? sr / bestLag : 0 };
 }
 
-/** F1, F2, F3 (Hz) from the peaks of the LPC spectral envelope, order 12. */
+/** F1, F2, F3 (Hz) from the peaks of the LPC spectral envelope. */
 function lpcFormants(frame: Float32Array, sr: number): number[] {
-  const p = 14;
+  // the order has to follow the bandwidth: at 48 kHz the 14 that works at 16 kHz misses F1 of
+  // close vowels (i, u) altogether, so scale it with the sample rate (14 at 16 kHz, 42 at 48 kHz)
+  const p = Math.max(12, Math.min(48, Math.round((14 * sr) / 16000)));
   const n = frame.length;
   if (n < p + 2) return [0, 0, 0];
   // pre-emphasis, then a Hamming window

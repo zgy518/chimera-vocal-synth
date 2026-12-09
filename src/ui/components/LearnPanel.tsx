@@ -3,7 +3,8 @@ import { useStore } from "../store.ts";
 import { g2p, speakPhrases, stopSpeaking, speakingNow, soundingIpa } from "../speech.ts";
 import { tokenizeIpa, type BodyMix, type PlannedSegment } from "../../wasm/engine.ts";
 import { CONSONANTS_LEARN, VOWELS_LEARN, consonantPosture, drillsFor, fullPosture, postureForIpa, ukIpa, vowelFormants, vowelPosture, type LearnPhoneme } from "../phonemes.ts";
-import { analyze, analyzeConsonant, diagnoseConsonant, playClip, recordClip, scoreVowel, stopClip, type ConsonantDiagnosis, type Measurement } from "../../audio/pronunciation.ts";
+import { analyze, analyzeConsonant, diagnoseConsonant, playClip, recordClip, scoreVowel, scoreWordVowel, stopClip, type ConsonantDiagnosis, type Measurement, type WordVowelResult } from "../../audio/pronunciation.ts";
+import { sameBody } from "../body.ts";
 import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { Slider } from "./Controls.tsx";
 import { Chip, Screen } from "./Screen.tsx";
@@ -59,7 +60,7 @@ function PhonemeGrid(props: { list: LearnPhoneme[]; selected: LearnPhoneme; now:
 }
 
 /** "F1 320 · F2 2400 Hz", with the target in brackets when there is one. */
-function formantLine(m: Measurement, target: number[] | null, t: (en: string, zh: string) => string): string {
+function formantLine(m: { formants: number[] }, target: number[] | null, t: (en: string, zh: string) => string): string {
   const f1 = Math.round(m.formants[0]);
   const f2 = Math.round(m.formants[1]);
   return target
@@ -69,6 +70,11 @@ function formantLine(m: Measurement, target: number[] | null, t: (en: string, zh
 
 const scoreClass = (score: number): string => (score >= 80 ? "" : score >= 50 ? "ok" : "low");
 const clamp01 = (x: number): number => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
+
+/** The Learn vowel whose sound this planned segment is (a diphthong's first part matches its card). */
+function vowelForIpa(ipa: string): LearnPhoneme | null {
+  return VOWELS_LEARN.find((p) => p.ipa === ipa) ?? VOWELS_LEARN.find((p) => p.sounds.includes(ipa)) ?? null;
+}
 
 /** The learner's vowel against the target on the F1–F2 plane (front and high towards the top-left). */
 function FormantPlot({ target, actual }: { target: number[]; actual: number[] }) {
@@ -127,7 +133,12 @@ export function LearnRight() {
   const [comparing, setComparing] = useState(false);
   const [word, setWord] = useState("think");
   const [wordSegs, setWordSegs] = useState<PlannedSegment[]>([]);
+  const [wordRec, setWordRec] = useState<"idle" | "recording" | "analyzing">("idle");
+  const [wordCheck, setWordCheck] = useState<{ result: WordVowelResult; target: number[] | null; index: number } | null>(null);
+  const [wordClip, setWordClip] = useState<AudioBuffer | null>(null);
+  const [wordError, setWordError] = useState<string | null>(null);
   const [best, setBest] = useState<Record<string, number>>(loadBest);
+  const busy = recState !== "idle" || wordRec !== "idle" || comparing;
 
   // show the chosen sound's posture at once; tipFree=false so an explicit tongue-tip target is drawn
   const applyPosture = (p: LearnPhoneme, b: BodyMix, r: number) => {
@@ -148,6 +159,8 @@ export function LearnRight() {
     // a score was measured against the old body's target: it no longer applies
     setResult(null);
     setClip(null);
+    setWordCheck(null);
+    setWordClip(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [body]);
 
@@ -225,6 +238,46 @@ export function LearnRight() {
       setRecState("idle");
     }
   };
+  // record the whole word once; score its stressed vowel against the phoneme's calibrated target
+  const recordWord = async () => {
+    if (recordingRef.current || recState !== "idle" || wordRec !== "idle" || comparing) return;
+    if (!wordSegs.length) return;
+    const targetBody = useStore.getState().body;
+    const plan = { t0: wordSegs[0].t0, t1: wordSegs[wordSegs.length - 1].t1 };
+    const candidates = wordSegs
+      .map((s, i) => ({ s, i, p: vowelForIpa(s.ipa) }))
+      .filter((x): x is { s: PlannedSegment; i: number; p: LearnPhoneme } => !!x.p && !!vowelFormants(x.p, targetBody));
+    if (!candidates.length) {
+      setWordError(t("This word has no vowel with a measured target.", "这个词里没有可测的元音。"));
+      return;
+    }
+    // primary stress, then secondary, then the first vowel (single-syllable words land here)
+    const chosen = candidates.find((x) => x.s.stress === 1) ?? candidates.find((x) => x.s.stress === 2) ?? candidates[0];
+    const target = vowelFormants(chosen.p, targetBody);
+    recordingRef.current = true;
+    setWordRec("recording");
+    setWordError(null);
+    setWordCheck(null);
+    setWordClip(null);
+    stopSpeaking();
+    stopClip();
+    try {
+      const buffer = await recordClip(3000);
+      // the user may have left Learn or changed the voice while the clip recorded
+      const s = useStore.getState();
+      if (s.mode !== "learn" || !sameBody(s.body, targetBody)) return;
+      setWordClip(buffer);
+      setWordRec("analyzing");
+      const result = scoreWordVowel(buffer, chosen.s, plan, target);
+      setWordCheck({ result, target, index: chosen.i });
+    } catch (e) {
+      setWordError(e instanceof Error ? e.message : String(e));
+    } finally {
+      recordingRef.current = false;
+      setWordRec("idle");
+    }
+  };
+
   // play the model sound, then the learner's clip, back to back: the A/B of a tool, not a course
   const compare = async () => {
     if (!clip || recordingRef.current || comparing) return;
@@ -287,6 +340,9 @@ export function LearnRight() {
   const loadDrill = (w: string) => {
     if (recordingRef.current) return;
     setWord(w);
+    setWordCheck(null);
+    setWordClip(null);
+    setWordError(null);
     void sayWord(w);
   };
   // click a phoneme in the strip: take its posture and say it
@@ -326,28 +382,63 @@ export function LearnRight() {
         <div className="learn-word">
           <input
             value={word}
-            onChange={(e) => setWord(e.target.value)}
+            onChange={(e) => {
+              setWord(e.target.value);
+              setWordCheck(null);
+              setWordClip(null);
+              setWordError(null);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") void sayWord();
               e.stopPropagation();
             }}
+            disabled={busy}
             placeholder={t("type a word or phrase", "输入单词或短语")}
             aria-label={t("Word or phrase to say", "要朗读的单词或短语")}
           />
-          <Chip toggle={false} disabled={recState !== "idle"} onClick={() => void sayWord()}>
+          <Chip toggle={false} disabled={busy} onClick={() => void sayWord()}>
             {t("Say", "朗读")}
+          </Chip>
+          <Chip toggle={false} disabled={!wordSegs.length || busy} onClick={() => void recordWord()}>
+            {wordRec === "recording" ? t("Recording…", "录音中…") : wordRec === "analyzing" ? t("Analysing…", "分析中…") : t("Test word", "测整词")}
           </Chip>
         </div>
         {wordSegs.length > 0 && (
           <>
             <div className="word-strip">
               {wordSegs.map((seg, i) => (
-                <button key={i} className={`word-seg${seg.ipa === now ? " now" : ""}`} onClick={() => sayIpa(seg.ipa)} title={t("Practise this sound", "练这个音")}>
+                <button key={i} className={`word-seg${seg.ipa === now ? " now" : ""}${wordCheck && i === wordCheck.index ? " scored" : ""}`} onClick={() => sayIpa(seg.ipa)} title={t("Practise this sound", "练这个音")}>
                   {seg.ipa}
                 </button>
               ))}
             </div>
             <p className="learn-word-hint">{t("Click a sound to make it the practice target: listen, then record just that sound.", "点一个音素把它设为练习目标：先听标准音，再只念这个音并录音。")}</p>
+            {wordCheck && (
+              <div className="learn-word-score">
+                {wordCheck.result.score !== null && (
+                  <span className={`score-num ${scoreClass(wordCheck.result.score)}`}>
+                    {wordCheck.result.score}
+                    <span className="score-max">/100</span>
+                  </span>
+                )}
+                <span className="score-detail">
+                  {t("stressed vowel", "重读元音")} /{wordCheck.result.ipa}/{" "}
+                  {wordCheck.result.score !== null ? formantLine(wordCheck.result, wordCheck.target, t) : t("No clear vowel found — say the word once, clearly.", "没测到清楚的元音——把词清楚地说一遍。")}
+                </span>
+                {wordClip && (
+                  <Chip toggle={false} disabled={wordRec !== "idle"} onClick={() => playClip(wordClip)}>
+                    {t("Play my word", "播放我的词")}
+                  </Chip>
+                )}
+              </div>
+            )}
+            {wordCheck && <p className="learn-word-hint">{t("The whole-word check scores the stressed vowel only (experimental).", "整词录音只测重读元音，参考分（实验性）。")}</p>}
+            {wordError && (
+              <p className="learn-err" role="alert">
+                {t("Recording failed: ", "录音失败：")}
+                {wordError}
+              </p>
+            )}
           </>
         )}
       </Screen>
@@ -367,27 +458,27 @@ export function LearnRight() {
           <div className="learn-drills">
             <span className="learn-drills-label">{t("Practise", "练习词")}</span>
             {drillsFor(selected).map((w) => (
-              <Chip key={w} toggle={false} disabled={recState !== "idle"} onClick={() => loadDrill(w)}>
+              <Chip key={w} toggle={false} disabled={busy} onClick={() => loadDrill(w)}>
                 {w}
               </Chip>
             ))}
           </div>
           <div className="learn-rec">
-            <Chip on={recState === "recording"} toggle={false} onClick={() => void record()} disabled={recState !== "idle" || comparing}>
+            <Chip on={recState === "recording"} toggle={false} onClick={() => void record()} disabled={busy}>
               {recState === "recording" ? t("Recording…", "录音中…") : recState === "analyzing" ? t("Analysing…", "分析中…") : t("Record", "录音")}
             </Chip>
             {clip && (
-              <Chip toggle={false} disabled={recState !== "idle" || comparing} onClick={() => !recordingRef.current && playClip(clip)}>
+              <Chip toggle={false} disabled={busy} onClick={() => !recordingRef.current && playClip(clip)}>
                 {t("Play mine", "播放我的")}
               </Chip>
             )}
             {clip && (
-              <Chip toggle={false} disabled={recState !== "idle" || comparing} onClick={() => void compare()}>
+              <Chip toggle={false} disabled={busy} onClick={() => void compare()}>
                 {comparing ? t("Comparing…", "对比中…") : t("Standard → mine", "标准→我的")}
               </Chip>
             )}
             {weakest && (
-              <Chip toggle={false} disabled={recState !== "idle" || comparing} onClick={() => say(weakest)} title={t("Practice your weakest vowel", "练习你得分最低的元音")}>
+              <Chip toggle={false} disabled={busy} onClick={() => say(weakest)} title={t("Practice your weakest vowel", "练习你得分最低的元音")}>
                 {t("Weakest", "最弱音")}
               </Chip>
             )}
