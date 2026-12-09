@@ -8,6 +8,22 @@ import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { Slider } from "./Controls.tsx";
 import { Chip, Screen } from "./Screen.tsx";
 
+const BEST_KEY = "chimera.learn.best";
+function loadBest(): Record<string, number> {
+  try {
+    return typeof localStorage !== "undefined" ? (JSON.parse(localStorage.getItem(BEST_KEY) ?? "{}") as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+function saveBest(m: Record<string, number>): void {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(BEST_KEY, JSON.stringify(m));
+  } catch {
+    /* private mode or quota: no persistence */
+  }
+}
+
 /** Whether a sample is sounding, polled each frame (re-renders only when it changes). */
 function useSpeaking(): boolean {
   const [on, setOn] = useState(false);
@@ -99,6 +115,7 @@ export function LearnRight() {
   const [recError, setRecError] = useState<string | null>(null);
   const [word, setWord] = useState("think");
   const [wordSegs, setWordSegs] = useState<PlannedSegment[]>([]);
+  const [best, setBest] = useState<Record<string, number>>(loadBest);
 
   // show the chosen sound's posture at once; tipFree=false so an explicit tongue-tip target is drawn
   const applyPosture = (p: LearnPhoneme, b: BodyMix, r: number) => {
@@ -157,7 +174,17 @@ export function LearnRight() {
       const measure = analyze(buffer);
       const tf = target.kind === "vowel" ? vowelFormants(target, useStore.getState().body) : null;
       const measurable = !!tf && measure.formants[0] > 0 && measure.formants[1] > 0;
-      setResult({ score: measurable ? scoreVowel(tf, measure.formants) : null, measure });
+      const score = measurable && tf ? scoreVowel(tf, measure.formants) : null;
+      setResult({ score, measure });
+      if (score !== null && target.kind === "vowel") {
+        const key = target.target ?? target.ipa;
+        setBest((prev) => {
+          if ((prev[key] ?? -1) >= score) return prev;
+          const next = { ...prev, [key]: score };
+          saveBest(next);
+          return next;
+        });
+      }
     } catch (e) {
       setRecError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -165,6 +192,22 @@ export function LearnRight() {
     }
   };
   const targetFormants = selected.kind === "vowel" ? vowelFormants(selected, body) : null;
+  const bestKey = selected.kind === "vowel" ? (selected.target ?? selected.ipa) : null;
+  const bestScore = bestKey ? best[bestKey] : undefined;
+  // the attempted vowel with the lowest best score, for the "Weakest" button
+  const weakest = (() => {
+    let w: LearnPhoneme | undefined;
+    let lo = Infinity;
+    for (const p of VOWELS_LEARN) {
+      const k = p.target ?? p.ipa;
+      const s = best[k];
+      if (s !== undefined && s < lo) {
+        lo = s;
+        w = p;
+      }
+    }
+    return w;
+  })();
 
   // say a whole word, then show its phonemes (the strip highlights the one sounding now)
   const sayWord = async () => {
@@ -236,6 +279,7 @@ export function LearnRight() {
           <div className="learn-head">
             <span className="learn-ipa" lang="en">{selected.ipa}</span>
             <span className="learn-example">{selected.example}</span>
+            {bestScore !== undefined && <span className="learn-best">best {bestScore}</span>}
           </div>
           <p className="learn-zh" lang="zh-Hans">
             {selected.zh}
@@ -247,6 +291,11 @@ export function LearnRight() {
             {clip && (
               <Chip toggle={false} onClick={() => playClip(clip)}>
                 Play mine
+              </Chip>
+            )}
+            {weakest && (
+              <Chip toggle={false} onClick={() => say(weakest)} title="练习你得分最低的元音">
+                Weakest
               </Chip>
             )}
           </div>

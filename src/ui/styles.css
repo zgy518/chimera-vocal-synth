@@ -2193,6 +2193,7 @@ input[type="range"]::-moz-range-thumb {
 
 .learn-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 12px;
 }
@@ -2208,6 +2209,12 @@ input[type="range"]::-moz-range-thumb {
 .learn-example {
   font-size: 12px;
   color: var(--text-dim);
+  letter-spacing: 0.08em;
+}
+
+.learn-best {
+  font-size: 12px;
+  color: var(--green);
   letter-spacing: 0.08em;
 }
 
