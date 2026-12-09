@@ -2251,6 +2251,26 @@ input[type="range"]::-moz-range-thumb {
   gap: 8px;
 }
 
+.learn-drills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.learn-drills-label {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.learn-word-hint {
+  margin: 0;
+  padding: 0 12px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
 .learn-word {
   display: flex;
   align-items: center;

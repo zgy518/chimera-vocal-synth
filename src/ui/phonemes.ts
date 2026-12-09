@@ -98,6 +98,55 @@ export const CONSONANTS_LEARN: LearnPhoneme[] = [
   c("j", "yes", "舌面接近硬腭，快速滑向后面的元音，声带振动。"),
 ];
 
+/** A few more words with each sound, for the Selected panel's quick drills. */
+const DRILLS: Record<string, string[]> = {
+  i: ["see", "tea", "need"],
+  "ɪ": ["sit", "ship", "bit"],
+  "ɛ": ["bed", "red", "pen"],
+  "æ": ["cat", "bad", "hand"],
+  "ɑ": ["father", "car", "hot"],
+  "ʌ": ["cup", "luck", "bus"],
+  "ɔ": ["law", "door", "more"],
+  "ʊ": ["book", "good", "put"],
+  u: ["food", "blue", "two"],
+  "ə": ["about", "sofa", "teacher"],
+  "ɝ": ["bird", "work", "nurse"],
+  "eɪ": ["day", "name", "play"],
+  "aɪ": ["my", "time", "find"],
+  "ɔɪ": ["boy", "noise", "coin"],
+  "aʊ": ["now", "house", "down"],
+  "oʊ": ["go", "home", "no"],
+  p: ["pea", "pen", "cup"],
+  b: ["bee", "bed", "cab"],
+  t: ["tea", "top", "cat"],
+  d: ["deed", "dog", "red"],
+  k: ["key", "cat", "book"],
+  g: ["go", "good", "bag"],
+  f: ["fee", "fan", "leaf"],
+  v: ["vee", "very", "love"],
+  "θ": ["think", "thick", "mouth"],
+  "ð": ["this", "that", "mother"],
+  s: ["see", "sun", "bus"],
+  z: ["zoo", "zero", "nose"],
+  "ʃ": ["she", "ship", "fish"],
+  "ʒ": ["vision", "measure", "usual"],
+  h: ["hay", "hat", "house"],
+  "tʃ": ["cheese", "chair", "watch"],
+  "dʒ": ["jam", "job", "bridge"],
+  m: ["me", "man", "come"],
+  n: ["no", "sun", "ten"],
+  "ŋ": ["sing", "long", "thing"],
+  l: ["lee", "look", "ball"],
+  "ɹ": ["red", "run", "rain"],
+  w: ["we", "water", "away"],
+  j: ["yes", "you", "music"],
+};
+
+/** The words offered under Selected: a few contexts to hear and say the same sound. */
+export function drillsFor(p: LearnPhoneme): string[] {
+  return DRILLS[p.ipa] ?? [p.example];
+}
+
 /** The calibrated posture for a bare vowel IPA, blended across the body's weights. */
 export function vowelPostureFor(ipa: string, body: BodyMix): Partial<HumanArtic> | null {
   const parts = bodyWeights(body).filter(([, w]) => w > 0);

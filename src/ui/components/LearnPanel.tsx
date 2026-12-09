@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store.ts";
 import { g2p, speakPhrases, stopSpeaking, speakingNow, soundingIpa } from "../speech.ts";
 import { tokenizeIpa, type BodyMix, type PlannedSegment } from "../../wasm/engine.ts";
-import { CONSONANTS_LEARN, VOWELS_LEARN, consonantPosture, fullPosture, postureForIpa, vowelFormants, vowelPosture, type LearnPhoneme } from "../phonemes.ts";
+import { CONSONANTS_LEARN, VOWELS_LEARN, consonantPosture, drillsFor, fullPosture, postureForIpa, vowelFormants, vowelPosture, type LearnPhoneme } from "../phonemes.ts";
 import { analyze, playClip, recordClip, scoreVowel, stopClip, type Measurement } from "../../audio/pronunciation.ts";
 import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { Slider } from "./Controls.tsx";
@@ -118,6 +118,7 @@ export function LearnRight() {
   const [clip, setClip] = useState<AudioBuffer | null>(null);
   const [result, setResult] = useState<{ score: number | null; measure: Measurement; ipa: string; kind: "vowel" | "consonant"; targetFormants: number[] | null } | null>(null);
   const [recError, setRecError] = useState<string | null>(null);
+  const [comparing, setComparing] = useState(false);
   const [word, setWord] = useState("think");
   const [wordSegs, setWordSegs] = useState<PlannedSegment[]>([]);
   const [best, setBest] = useState<Record<string, number>>(loadBest);
@@ -150,26 +151,30 @@ export function LearnRight() {
     return () => clearInterval(id);
   }, []);
 
+  /** Say a sound in its carrier, without touching the score or the clip (compare reuses it). */
+  const speakSound = async (p: LearnPhoneme, ipa = p.ipa) => {
+    const st = useStore.getState();
+    applyPosture(p, st.body, rateRef.current);
+    await st.start();
+    const s = useStore.getState();
+    // the audio may have started after the user left Learn: don't speak into another mode
+    if (!s.started || s.mode !== "learn" || recordingRef.current) return;
+    const text = p.kind === "vowel" ? `ˈ${ipa}` : `ˈɑ${ipa}ɑ`;
+    speakPhrases([{ segments: tokenizeIpa(text), intonation: "flat" }], { body: s.body, rate: rateRef.current, f0: s.source.f0 });
+  };
+
   const say = (p: LearnPhoneme) => {
-    if (recordingRef.current) return;
+    if (recordingRef.current || comparing) return;
     setSelected(p);
     setResult(null); // the old score belonged to the old selection
     setClip(null);
-    const st = useStore.getState();
-    applyPosture(p, st.body, rateRef.current);
-    void st.start().then(() => {
-      const s = useStore.getState();
-      // the audio may have started after the user left Learn: don't speak into another mode
-      if (!s.started || s.mode !== "learn" || recordingRef.current) return;
-      const ipa = p.kind === "vowel" ? `ˈ${p.ipa}` : `ˈɑ${p.ipa}ɑ`;
-      speakPhrases([{ segments: tokenizeIpa(ipa), intonation: "flat" }], { body: s.body, rate: rateRef.current, f0: s.source.f0 });
-    });
+    void speakSound(p);
   };
 
   const sayRef = useRef(say);
   sayRef.current = say;
   const press = () => {
-    if (recordingRef.current) return;
+    if (recordingRef.current || comparing) return;
     if (speakingNow()) return stopSpeaking();
     sayRef.current(selectedRef.current);
   };
@@ -211,6 +216,23 @@ export function LearnRight() {
       setRecState("idle");
     }
   };
+  // play the model sound, then the learner's clip, back to back: the A/B of a tool, not a course
+  const compare = async () => {
+    if (!clip || recordingRef.current || comparing) return;
+    setComparing(true);
+    try {
+      stopSpeaking();
+      stopClip();
+      await speakSound(selectedRef.current);
+      // let the model start, then wait it out before the learner's voice
+      await new Promise((r) => setTimeout(r, 150));
+      for (let i = 0; i < 120 && speakingNow(); i++) await new Promise((r) => setTimeout(r, 50));
+      const s = useStore.getState();
+      if (s.mode === "learn" && !recordingRef.current) playClip(clip);
+    } finally {
+      setComparing(false);
+    }
+  };
   // best score is per phoneme (aɪ and aʊ are different sounds even though both score against "a")
   const bestScore = selected.kind === "vowel" ? best[selected.ipa] : undefined;
   // the attempted vowel with the lowest best score, for the "Weakest" button
@@ -228,10 +250,10 @@ export function LearnRight() {
   })();
 
   // say a whole word, then show its phonemes (the strip highlights the one sounding now)
-  const sayWord = async () => {
+  const sayWord = async (text = word) => {
     if (recordingRef.current) return;
-    const text = word.trim();
-    if (!text) return;
+    const trimmed = text.trim();
+    if (!trimmed) return;
     stopSpeaking();
     try {
       const st = useStore.getState();
@@ -245,12 +267,18 @@ export function LearnRight() {
       // the load may have finished after the user left Learn or began recording: check before speaking
       const s = useStore.getState();
       if (!s.started || s.mode !== "learn" || recordingRef.current) return;
-      const phrases = g2p.toPhrases(text);
+      const phrases = g2p.toPhrases(trimmed);
       if (!phrases.length) return;
       setWordSegs(speakPhrases(phrases, { body: s.body, rate: rateRef.current, f0: s.source.f0 }).plan.segments);
     } catch (e) {
       setRecError(e instanceof Error ? e.message : String(e));
     }
+  };
+  // a drill word: put it in the box, say it, then its strip invites a sound-by-sound practice
+  const loadDrill = (w: string) => {
+    if (recordingRef.current) return;
+    setWord(w);
+    void sayWord(w);
   };
   // click a phoneme in the strip: take its posture and say it
   const sayIpa = (ipa: string) => {
@@ -258,6 +286,11 @@ export function LearnRight() {
     const st = useStore.getState();
     const { kind, partial } = postureForIpa(ipa, st.body, rateRef.current);
     if (partial) st.setArtic(fullPosture(partial), false);
+    // the word's sound becomes the practice target, so any word can be drilled sound by sound
+    const match = [...VOWELS_LEARN, ...CONSONANTS_LEARN].find((p) => p.ipa === ipa || p.sounds.includes(ipa));
+    if (match) setSelected(match);
+    setResult(null);
+    setClip(null);
     void st.start().then(() => {
       const s = useStore.getState();
       if (!s.started || s.mode !== "learn" || recordingRef.current) return;
@@ -280,7 +313,7 @@ export function LearnRight() {
       <Screen className="s-learn-cons" title={t("Consonants", "辅音")}>
         <PhonemeGrid list={CONSONANTS_LEARN} selected={selected} now={selected.kind === "consonant" ? now : null} onPick={say} />
       </Screen>
-      <Screen className="s-learn-word" title={t("Word", "单词")}>
+      <Screen className="s-learn-word" title={t("Word practice", "查词练习")}>
         <div className="learn-word">
           <input
             value={word}
@@ -289,21 +322,24 @@ export function LearnRight() {
               if (e.key === "Enter") void sayWord();
               e.stopPropagation();
             }}
-            placeholder={t("type a word", "输入一个单词")}
-            aria-label={t("Word to say", "要朗读的单词")}
+            placeholder={t("type a word or phrase", "输入单词或短语")}
+            aria-label={t("Word or phrase to say", "要朗读的单词或短语")}
           />
           <Chip toggle={false} disabled={recState !== "idle"} onClick={() => void sayWord()}>
             {t("Say", "朗读")}
           </Chip>
         </div>
         {wordSegs.length > 0 && (
-          <div className="word-strip">
-            {wordSegs.map((seg, i) => (
-              <button key={i} className={`word-seg${seg.ipa === now ? " now" : ""}`} onClick={() => sayIpa(seg.ipa)} title="See this sound">
-                {seg.ipa}
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="word-strip">
+              {wordSegs.map((seg, i) => (
+                <button key={i} className={`word-seg${seg.ipa === now ? " now" : ""}`} onClick={() => sayIpa(seg.ipa)} title={t("Practise this sound", "练这个音")}>
+                  {seg.ipa}
+                </button>
+              ))}
+            </div>
+            <p className="learn-word-hint">{t("Click a sound to make it the practice target: listen, then record just that sound.", "点一个音素把它设为练习目标：先听标准音，再只念这个音并录音。")}</p>
+          </>
         )}
       </Screen>
       <Screen className="s-learn-hint" title={t("Selected", "所选音")}>
@@ -316,17 +352,30 @@ export function LearnRight() {
           <p className="learn-zh" lang="zh-Hans">
             {selected.zh}
           </p>
+          <div className="learn-drills">
+            <span className="learn-drills-label">{t("Practise", "练习词")}</span>
+            {drillsFor(selected).map((w) => (
+              <Chip key={w} toggle={false} disabled={recState !== "idle"} onClick={() => loadDrill(w)}>
+                {w}
+              </Chip>
+            ))}
+          </div>
           <div className="learn-rec">
-            <Chip on={recState === "recording"} toggle={false} onClick={() => void record()} disabled={recState !== "idle"}>
+            <Chip on={recState === "recording"} toggle={false} onClick={() => void record()} disabled={recState !== "idle" || comparing}>
               {recState === "recording" ? t("Recording…", "录音中…") : recState === "analyzing" ? t("Analysing…", "分析中…") : t("Record", "录音")}
             </Chip>
             {clip && (
-              <Chip toggle={false} disabled={recState !== "idle"} onClick={() => !recordingRef.current && playClip(clip)}>
+              <Chip toggle={false} disabled={recState !== "idle" || comparing} onClick={() => !recordingRef.current && playClip(clip)}>
                 {t("Play mine", "播放我的")}
               </Chip>
             )}
+            {clip && (
+              <Chip toggle={false} disabled={recState !== "idle" || comparing} onClick={() => void compare()}>
+                {comparing ? t("Comparing…", "对比中…") : t("Standard → mine", "标准→我的")}
+              </Chip>
+            )}
             {weakest && (
-              <Chip toggle={false} disabled={recState !== "idle"} onClick={() => say(weakest)} title={t("Practice your weakest vowel", "练习你得分最低的元音")}>
+              <Chip toggle={false} disabled={recState !== "idle" || comparing} onClick={() => say(weakest)} title={t("Practice your weakest vowel", "练习你得分最低的元音")}>
                 {t("Weakest", "最弱音")}
               </Chip>
             )}
