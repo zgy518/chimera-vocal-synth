@@ -27,6 +27,8 @@
 | `src/ui/phonemes.ts` | 40 个教学音素、中文提示、练习词、口型近似、英式符号映射 |
 | `src/audio/pronunciation.ts` | 录音、元音 F1/F2、辅音特征、整词重读元音、诊断规则 |
 | `src/ui/learnHistory.ts` | 练习历史（localStorage）、摘要、可复制报告文本 |
+| `src/ui/consent.ts` | 麦克风同意的版本化 localStorage 记录（`chimera.learn.micConsent`） |
+| `public/about/index.html` | 静态“关于与隐私”页：隐私说明、MIT/CMUdict 许可；产品顶栏与同意弹窗链接 |
 | `src/ui/i18n.ts` | 中英切换；网页默认中文；插件强制英文；`?lang` 与 `chimera.lang` |
 | `src/wasm/engine.ts` | 引擎门面：`tokenizeIpa`、`planUtterance`、`VOWEL_TARGETS`、`NEUTRAL` 等 |
 
@@ -62,6 +64,7 @@ getUserMedia → MediaRecorder → AudioBuffer
 - `chimera.lang`：语言选择。
 - `chimera.learn.best`：每个元音的历史最高分。
 - `chimera.learn.history`：练习历史，最多 200 条，仅测量值。
+- `chimera.learn.micConsent`：麦克风同意的版本与时间；版本变化会重新询问。
 - `chimera-sing`：完整版 Sing 的数据（产品页不使用）。
 - 模式不持久化；产品页每次从 Learn 启动。
 - 文案一律 `t("English", "中文")` 成对出现；画布上的中文走系统字体回退；工具链用 `?lang=en` 找英文控件名。
