@@ -10,6 +10,7 @@ import { Slider } from "./Controls.tsx";
 import { Chip, Screen } from "./Screen.tsx";
 import { useT } from "../i18n.ts";
 import { appendAttempt, loadHistory, reportText, saveHistory, summarise, type Attempt } from "../learnHistory.ts";
+import { grantMicConsent, hasMicConsent } from "../consent.ts";
 
 const BEST_KEY = "chimera.learn.best";
 function loadBest(): Record<string, number> {
@@ -304,7 +305,24 @@ export function LearnRight() {
   const [drill, setDrill] = useState<DrillState | null>(null);
   const drillRef = useRef<DrillState | null>(null);
   drillRef.current = drill;
+  const [consentOpen, setConsentOpen] = useState(false);
+  const consentResolve = useRef<((ok: boolean) => void) | null>(null);
   const busy = recState !== "idle" || wordRec !== "idle" || comparing;
+
+  const askMicConsent = (): Promise<boolean> => {
+    if (hasMicConsent()) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      consentResolve.current = resolve;
+      setConsentOpen(true);
+    });
+  };
+  const answerConsent = (ok: boolean) => {
+    if (ok) grantMicConsent();
+    setConsentOpen(false);
+    const resolve = consentResolve.current;
+    consentResolve.current = null;
+    resolve?.(ok);
+  };
 
   const addAttempt = (a: { kind: Attempt["kind"]; ipa: string; score: number; word?: string }) => {
     const next = appendAttempt(historyRef.current, a);
@@ -380,6 +398,9 @@ export function LearnRight() {
   // record the learner saying the selected sound, then measure it (vowels scored against the target)
   const record = async (targetOverride?: LearnPhoneme): Promise<number | null> => {
     if (recState !== "idle" || recordingRef.current) return null;
+    if (!(await askMicConsent())) return null;
+    // another attempt may have started while the consent dialog was open
+    if (recordingRef.current) return null;
     recordingRef.current = true;
     setRecError(null);
     setResult(null);
@@ -424,6 +445,8 @@ export function LearnRight() {
   // record the whole word once; score its stressed vowel against the phoneme's calibrated target
   const recordWord = async (textOverride?: string, segsOverride?: PlannedSegment[]): Promise<number | null> => {
     if (recordingRef.current || recState !== "idle" || wordRec !== "idle" || comparing) return null;
+    if (!(await askMicConsent())) return null;
+    if (recordingRef.current) return null;
     const segs = segsOverride ?? wordSegs;
     if (!segs.length) return null;
     const targetBody = useStore.getState().body;
@@ -820,6 +843,31 @@ export function LearnRight() {
           <ReportView history={history} t={t} onClear={clearHistory} onDrill={drillFromHistory} />
         )}
       </Screen>
+      {consentOpen && (
+        <div className="mic-consent" data-layout="overlay" role="dialog" aria-modal="true" aria-labelledby="mic-consent-title">
+          <div className="mic-consent-box">
+            <h2 id="mic-consent-title">{t("Microphone and privacy", "麦克风与隐私")}</h2>
+            <p>
+              {t(
+                "Recording is analysed on this device only. The audio is not saved or uploaded; only the measured scores join your local practice history. Continuing asks the browser for microphone permission.",
+                "录音只在本机分析：不会保存音频，也不会上传；只有测量分数会进入本机的练习历史。继续会向浏览器请求麦克风权限。",
+              )}
+            </p>
+            <p>{t("You can turn the microphone off again in your browser at any time.", "你可以随时在浏览器设置里关闭麦克风权限。")}</p>
+            <div className="mic-consent-actions">
+              <Chip toggle={false} onClick={() => answerConsent(true)}>
+                {t("Allow and continue", "同意并继续")}
+              </Chip>
+              <Chip toggle={false} onClick={() => answerConsent(false)}>
+                {t("Not now", "暂不录音")}
+              </Chip>
+              <a className="legal-link" href="/about/index.html" target="_blank" rel="noreferrer">
+                {t("Privacy details", "隐私说明")}
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

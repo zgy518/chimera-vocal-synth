@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="清音 · 英语发音练习：隐私说明与开源许可。" />
+    <meta name="theme-color" content="#0e1114" />
+    <title>清音 · 关于与隐私</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        --bg: #0e1114;
+        --panel: #12171b;
+        --text: #c8d2d8;
+        --ink: #e6eef2;
+        --line: #2a353d;
+        --green: #5be381;
+      }
+      * { box-sizing: border-box; }
+      html { background: var(--bg); }
+      body {
+        margin: 0;
+        padding: 32px 18px 64px;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        font-size: 15px;
+        line-height: 1.75;
+      }
+      main { max-width: 760px; margin: 0 auto; }
+      a { color: var(--green); text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .back { display: inline-block; margin-bottom: 28px; font-size: 13px; }
+      h1 { margin: 0 0 6px; color: var(--ink); font-size: 30px; letter-spacing: 0.08em; }
+      h2 { margin: 34px 0 10px; color: var(--ink); font-size: 18px; letter-spacing: 0.04em; }
+      p { margin: 0 0 10px; }
+      ul { margin: 0 0 12px; padding-left: 1.3em; }
+      li { margin: 0 0 6px; }
+      .sub { margin: 0 0 26px; color: #8fa0aa; font-size: 13px; letter-spacing: 0.06em; }
+      section { border-top: 1px solid var(--line); padding-top: 20px; }
+      code { color: var(--ink); font-size: 13px; }
+      pre {
+        margin: 12px 0;
+        padding: 14px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--text);
+        font-size: 12px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .note { color: #8fa0aa; font-size: 13px; }
+      footer { margin-top: 40px; color: #8fa0aa; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="back" href="/pronounce.html">← 返回清音</a>
+      <h1>清音</h1>
+      <p class="sub">英语发音练习 · 版本 0.1（品牌名为占位）</p>
+
+      <section>
+        <h2>这是什么</h2>
+        <p>清音把一条物理建模的声道变成发音教练：查一个英语单词，看到舌头、嘴唇、下颌和软腭的位置，听慢速标准音，录下自己的声音，得到元音/辅音的反馈和练习建议。声音由本机引擎生成，不是真人录音。</p>
+      </section>
+
+      <section id="privacy">
+        <h2>隐私说明</h2>
+        <ul>
+          <li><strong>麦克风录音只在本机内存中分析</strong>，用于当次发音评分；不保存音频，不上传服务器。</li>
+          <li><strong>练习历史</strong>只保存测量结果（音标、分数、时间、单词），最多 200 条，保存在本机 <code>localStorage</code> 的 <code>chimera.learn.history</code>。</li>
+          <li>最高分 <code>chimera.learn.best</code>、语言选择 <code>chimera.lang</code>、麦克风同意记录 <code>chimera.learn.micConsent</code> 同样只在本机。</li>
+          <li>没有账户、没有云端同步；本产品不加载第三方分析、广告或追踪脚本。</li>
+          <li>清除数据：在“报告”里清空练习记录，或在浏览器设置中清除本站数据；麦克风权限可随时在浏览器设置里关闭。</li>
+          <li>词典数据（CMUdict）在首次朗读时从本站加载，不发往第三方。</li>
+        </ul>
+        <p class="note">English summary: microphone audio is analysed in your browser only and is never stored or uploaded. Only scores, words and timestamps stay in localStorage on this device. There are no accounts, no sync and no third-party analytics.</p>
+      </section>
+
+      <section id="licenses">
+        <h2>开源许可与致谢</h2>
+        <p>本产品建立在 CHIMERA 物理建模人声引擎之上，遵循 MIT 许可。以下版权与许可声明随分发保留：</p>
+        <pre>MIT License
+
+Copyright (c) 2026 Jameson Hodge
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+        <p>英语发音词典使用 <strong>CMU Pronouncing Dictionary</strong>（Carnegie Mellon University，BSD 风格许可）。分发时保留其版权与许可声明：<a href="/data/CMUDICT-LICENSE.txt">CMUDICT-LICENSE.txt</a>。</p>
+        <p>字体与其它数据按上游声明分发：OFL / AV Hershey 字体许可（<code>/fonts/</code>），普通话拼音数据与 rig 网格等详见 <a href="https://github.com/jamesondh/chimera-vocal-synth" target="_blank" rel="noreferrer">上游仓库</a>。</p>
+        <p class="note">No copyrighted audio or songs ship with this product.</p>
+      </section>
+
+      <section>
+        <h2>联系与反馈</h2>
+        <p>问题、建议或学校/机构采购：请通过正式销售页提供的联系方式（占位，待品牌确定后替换）。</p>
+      </section>
+
+      <footer>清音是占位品牌名；正式名称确定后，本页与产品标题会同步更新。</footer>
+    </main>
+  </body>
+</html>

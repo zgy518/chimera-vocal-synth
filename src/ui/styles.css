@@ -169,6 +169,19 @@ textarea {
   border-color: var(--blue-mid);
 }
 
+.legal-link {
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.legal-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
 .volume {
   display: flex;
   align-items: center;
@@ -2382,6 +2395,48 @@ input[type="range"]::-moz-range-thumb {
   font-size: 13px;
   line-height: 1.6;
   color: var(--text);
+}
+
+.mic-consent {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.68);
+}
+
+.mic-consent-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 480px;
+  padding: 18px;
+  border: 1px solid var(--line-strong);
+  background: #0e1114;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.mic-consent-box h2 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.mic-consent-box p {
+  margin: 0;
+}
+
+.mic-consent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .learn-word-score {

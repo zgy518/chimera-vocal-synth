@@ -9,7 +9,11 @@
       "t3/**": false
     }
   },
-  "redirects": [{ "source": "/plugin", "destination": "/plugin/", "permanent": true }],
+  "redirects": [
+    { "source": "/plugin", "destination": "/plugin/", "permanent": true },
+    { "source": "/about", "destination": "/about/index.html", "permanent": false },
+    { "source": "/about/", "destination": "/about/index.html", "permanent": false }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",

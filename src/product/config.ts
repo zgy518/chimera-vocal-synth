@@ -14,4 +14,5 @@ export const PRODUCT: ShellConfig = {
   ],
   showLinks: false,
   showLangToggle: true,
+  legalHref: "/about/index.html",
 };

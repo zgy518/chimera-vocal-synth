@@ -58,6 +58,8 @@ export interface ShellConfig {
   showLinks: boolean;
   /** default true */
   showLangToggle?: boolean;
+  /** a product's About/privacy page (the full app has no such link) */
+  legalHref?: string;
 }
 
 function TopBar({ config }: { config: ShellConfig }) {
@@ -94,6 +96,11 @@ function TopBar({ config }: { config: ShellConfig }) {
       <Segmented<Mode> label={t("Mode", "模式")} value={mode} onChange={setMode} options={options} />
       <div className="topbar-right">
         {(config.showLangToggle ?? true) && <LangToggle />}
+        {config.legalHref && (
+          <a className="legal-link" href={config.legalHref} target="_blank" rel="noreferrer">
+            {t("About & privacy", "关于与隐私")}
+          </a>
+        )}
         <label className="volume">
           <span>{t("Volume", "音量")}</span>
           <input type="range" min={0} max={1} step={0.01} value={volume} onChange={(e) => setVolume(Number(e.target.value))} style={{ "--pos": `${volume * 100}%` } as CSSProperties} />
